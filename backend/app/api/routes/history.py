@@ -10,7 +10,7 @@ router = APIRouter(tags=["history"])
 
 
 @router.get("/history", response_model=HistoryResponse)
-async def get_history(
+def get_history(
     limit: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
 ):

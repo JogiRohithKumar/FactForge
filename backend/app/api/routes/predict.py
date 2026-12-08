@@ -32,7 +32,7 @@ def _persist(db: Session, *, source_type: str, preview: str, result: dict) -> Ve
 
 
 @router.post("/predict", response_model=PredictionResponse)
-async def predict_text(request: TextRequest, db: Session = Depends(get_db)):
+def predict_text(request: TextRequest, db: Session = Depends(get_db)):
     try:
         result = get_prediction(request.text)
     except ModelUnavailableError as e:
@@ -47,7 +47,7 @@ async def predict_text(request: TextRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/predict-url", response_model=PredictionResponse)
-async def predict_url(request: UrlRequest, db: Session = Depends(get_db)):
+def predict_url(request: UrlRequest, db: Session = Depends(get_db)):
     try:
         article_text = extract_text_from_url(request.url)
     except UnsafeUrlError as e:

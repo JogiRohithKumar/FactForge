@@ -1,24 +1,7 @@
-"""
-Fetches and extracts article text from a user-supplied URL.
+"""Bounded article fetching with preliminary public-host validation.
 
-SECURITY: the original implementation passed the raw user URL straight to
-`requests.get()` / Newspaper3k with no validation, which is a textbook
-SSRF vector — a user could point it at cloud metadata endpoints
-(169.254.169.254), internal services, or loopback addresses and have the
-*server* fetch it on their behalf. This version:
-  1. only allows http/https,
-  2. resolves the hostname and rejects private/loopback/link-local/
-     reserved/multicast IP ranges before connecting,
-  3. disables automatic redirect-following and fails closed on any
-     redirect rather than silently trusting a hop we haven't validated.
-
-Caveat documented rather than hidden: a DNS-rebinding attack (where the
-name resolves to a safe IP at validation time and a private IP at
-connect time) is not fully closed by this alone. Fully closing that
-requires pinning the resolved IP into the actual socket connection
-(e.g. a custom requests Transport/HTTPAdapter). That's a reasonable
-next hardening step — flagged in README follow-ups rather than silently
-left out.
+Redirects are rejected. DNS rebinding remains a known limitation until
+connection-level destination enforcement is implemented.
 """
 import ipaddress
 import logging
@@ -83,21 +66,7 @@ def extract_text_from_url(url: str) -> str:
     settings = get_settings()
     validated_url = _validate_url(url)
 
-    # Engine A: Newspaper3k (best quality when it works)
-    try:
-        from newspaper import Article
-
-        article = Article(validated_url)
-        article.download()
-        article.parse()
-        if article.text.strip():
-            return article.text
-    except UnsafeUrlError:
-        raise
-    except Exception as e:  # noqa: BLE001 - deliberately broad: any parser failure should fall through
-        logger.info("Newspaper3k extraction failed, falling back to raw HTML parse: %s", e)
-
-    # Engine B: raw HTML parse fallback
+    # Fetch once through the controlled HTTP path; parse locally.
     headers = {
         "User-Agent": _UA,
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -108,19 +77,26 @@ def extract_text_from_url(url: str) -> str:
             validated_url,
             headers=headers,
             timeout=settings.scrape_timeout_seconds,
+            stream=True,
             allow_redirects=False,  # fail closed rather than trust an unvalidated redirect target
         )
     except requests.exceptions.RequestException as e:
         raise ExtractionError(f"Request to target URL failed: {e}") from e
 
-    if response.is_redirect:
-        raise ExtractionError(
-            "Target URL returned a redirect; re-submit the final destination URL directly."
-        )
-    if response.status_code != 200:
-        raise ExtractionError(f"Target URL returned status code {response.status_code}")
-
-    soup = BeautifulSoup(response.text, "html.parser")
+    with response:
+        if 300 <= response.status_code < 400:
+            raise ExtractionError("Redirects are not accepted")
+        if response.status_code != 200:
+            raise ExtractionError(f"Target URL returned status code {response.status_code}")
+        content = bytearray()
+        try:
+            for chunk in response.iter_content(chunk_size=65536):
+                content.extend(chunk)
+                if len(content) > 2_000_000:
+                    raise ExtractionError("Article exceeds size limit")
+        except requests.exceptions.RequestException as e:
+            raise ExtractionError("Article download failed") from e
+    soup = BeautifulSoup(bytes(content), "html.parser")
     for element in soup(["script", "style", "nav", "footer", "header", "aside"]):
         element.decompose()
 
