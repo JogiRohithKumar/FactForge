@@ -4,6 +4,28 @@ from dataclasses import asdict
 
 def main():
     import resource
+    import ctypes
+    import errno
+    # Fail closed if Linux seccomp cannot be installed.
+    lib = ctypes.CDLL('libseccomp.so.2')
+    lib.seccomp_init.argtypes = [ctypes.c_uint32]
+    lib.seccomp_init.restype = ctypes.c_void_p
+    lib.seccomp_syscall_resolve_name.argtypes = [ctypes.c_char_p]
+    lib.seccomp_rule_add.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int, ctypes.c_uint]
+    lib.seccomp_load.argtypes = [ctypes.c_void_p]
+    lib.seccomp_release.argtypes = [ctypes.c_void_p]
+    ctx = lib.seccomp_init(0x7fff0000)
+    if not ctx:
+        raise RuntimeError('seccomp initialization failed')
+    try:
+        for name in (b'socket', b'connect', b'socketpair', b'io_uring_setup', b'io_uring_enter', b'io_uring_register'):
+            nr = lib.seccomp_syscall_resolve_name(name)
+            if nr < 0 or lib.seccomp_rule_add(ctx, 0x00050000 | errno.EPERM, nr, 0) != 0:
+                raise RuntimeError('seccomp rule failed')
+        if lib.seccomp_load(ctx) != 0:
+            raise RuntimeError('seccomp load failed')
+    finally:
+        lib.seccomp_release(ctx)
     resource.setrlimit(resource.RLIMIT_CPU,(10,10))
     resource.setrlimit(resource.RLIMIT_AS,(768*1024*1024,768*1024*1024))
     from app.services.documents import parse_document, MAX_BYTES

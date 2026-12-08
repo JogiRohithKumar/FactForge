@@ -7,13 +7,16 @@ from app.services.documents import Chunk
 def extract_candidates(chunks: list[Chunk]) -> list[dict]:
     claims = {}
     # Split only explicit independent clauses with a repeated subject and finite verb.
-    boundary = re.compile(r";|\s+and\s+(?=(?:the\s+)?[\w-]+\s+(?:is|are|was|were|has|have|had|increased|decreased|reported)\b)", re.I)
+    boundary = re.compile(r";|\s+and\s+(?=(?:the\s+)?[\w-]+(?:\s+[\w-]+){0,3}?\s+(?:is|are|was|were|has|have|had|increased|decreased|reported)\b)", re.I)
     for chunk in chunks:
         for sentence in re.finditer(r"[^.!?\n]+(?:[.!?]+|$)", chunk.text):
             raw = sentence.group()
             starts = [0]
             ends = []
             for sep in boundary.finditer(raw):
+                # Avoid splitting reported speech, conditions and quotations.
+                if re.search(r"\b(if|unless|said|claimed|reported that|according to)\b|[\"“”]", raw, re.I):
+                    continue
                 ends.append(sep.start())
                 starts.append(sep.end())
             ends.append(len(raw))
