@@ -1,0 +1,98 @@
+import json
+import logging
+import time
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from app.db.database import get_db, SessionLocal
+from app.db.models import Investigation, VerificationJob
+from app.workers.tasks import execute
+
+router = APIRouter(prefix="/api/v1", tags=["investigations"])
+log = logging.getLogger(__name__)
+
+class CaseInput(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+
+class JobInput(BaseModel):
+    text: str = Field(min_length=20, max_length=20000)
+    idempotency_key: str = Field(min_length=1, max_length=128)
+
+def snapshot(job):
+    return {"id": job.id, "investigation_id": job.investigation_id, "status": job.status,
+            "progress": job.progress, "attempts": job.attempts, "error": job.error,
+            "result": json.loads(job.result_json) if job.result_json else None}
+
+@router.post("/investigations", status_code=201)
+def create_case(body: CaseInput, db: Session = Depends(get_db)):
+    case = Investigation(title=body.title)
+    db.add(case)
+    db.commit()
+    db.refresh(case)
+    return {"id": case.id, "title": case.title}
+
+@router.get("/investigations/{case_id}")
+def read_case(case_id: str, db: Session = Depends(get_db)):
+    case = db.get(Investigation, case_id)
+    if not case:
+        raise HTTPException(404, "Investigation not found")
+    return {"id": case.id, "title": case.title}
+
+@router.post("/investigations/{case_id}/jobs", status_code=202)
+def submit(case_id: str, body: JobInput, db: Session = Depends(get_db)):
+    if not db.get(Investigation, case_id):
+        raise HTTPException(404, "Investigation not found")
+    query = select(VerificationJob).where(VerificationJob.investigation_id == case_id, VerificationJob.idempotency_key == body.idempotency_key)
+    job = db.scalar(query)
+    if not job:
+        job = VerificationJob(investigation_id=case_id, idempotency_key=body.idempotency_key, input_text=body.text)
+        db.add(job)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            job = db.scalar(query)
+            if not job:
+                raise
+    if job.input_text != body.text:
+        raise HTTPException(409, "Idempotency key already used with different input")
+    result = snapshot(job)
+    if job.status == "queued":
+        try:
+            execute.delay(job.id)
+        except Exception:
+            log.exception("Dispatch failed; recovery scheduler will retry")
+    return result
+
+@router.get("/jobs/{job_id}")
+def read_job(job_id: str, db: Session = Depends(get_db)):
+    job = db.get(VerificationJob, job_id)
+    if not job:
+        raise HTTPException(404, "Job not found")
+    return snapshot(job)
+
+@router.get("/jobs/{job_id}/events")
+def events(job_id: str, db: Session = Depends(get_db)):
+    if not db.get(VerificationJob, job_id):
+        raise HTTPException(404, "Job not found")
+    db.close()
+    def stream():
+        previous = None
+        for _ in range(120):
+            with SessionLocal() as session:
+                job = session.get(VerificationJob, job_id)
+                if not job:
+                    return
+                data = snapshot(job)
+            if data != previous:
+                yield "data: " + json.dumps(data) + "\n\n"
+                previous = data
+            else:
+                yield ": heartbeat\n\n"
+            if data["status"] in ("succeeded", "failed"):
+                return
+            time.sleep(1)
+    return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control":"no-cache", "X-Accel-Buffering":"no"})

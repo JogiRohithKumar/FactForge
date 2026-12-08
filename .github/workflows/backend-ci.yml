@@ -36,3 +36,22 @@ jobs:
           name: dependency-licenses
           path: backend/dependency-licenses.json
       - run: pip-audit -r requirements.txt
+  infrastructure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build postgres redis migrate backend worker scheduler
+      - run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8000/health; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - run: |
+          docker compose exec -T backend alembic current
+          docker compose exec -T redis redis-cli ping
+          docker compose exec -T worker celery -A app.workers.celery_app:celery_app inspect ping --timeout=10
+      - if: always()
+        run: docker compose logs --tail=100
+      - if: always()
+        run: docker compose down -v
