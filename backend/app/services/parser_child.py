@@ -29,6 +29,27 @@ def main():
     resource.setrlimit(resource.RLIMIT_CPU,(10,10))
     resource.setrlimit(resource.RLIMIT_AS,(768*1024*1024,768*1024*1024))
     from app.services.documents import parse_document, MAX_BYTES
+    # Landlock restricts filesystem access after parser dependencies load.
+    import os
+    import platform
+    if platform.machine() not in ("x86_64", "aarch64"):
+        raise RuntimeError("Unsupported sandbox architecture")
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.syscall.restype = ctypes.c_long
+    abi = libc.syscall(444, 0, 0, 1)
+    if abi < 3:
+        raise RuntimeError("Landlock ABI 3 required")
+    class Ruleset(ctypes.Structure):
+        _fields_ = [("handled_access_fs", ctypes.c_uint64)]
+    rules = Ruleset((1 << 15) - 1)
+    fd = libc.syscall(444, ctypes.byref(rules), ctypes.sizeof(rules), 0)
+    if fd < 0:
+        raise RuntimeError("Landlock ruleset failed")
+    try:
+        if libc.prctl(38, 1, 0, 0, 0) != 0 or libc.syscall(446, fd, 0) != 0:
+            raise RuntimeError("Landlock restriction failed")
+    finally:
+        os.close(fd)
     data=sys.stdin.buffer.read(MAX_BYTES+1)
     print(json.dumps([asdict(c) for c in parse_document(data,sys.argv[1])]))
 

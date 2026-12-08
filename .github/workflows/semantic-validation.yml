@@ -1,0 +1,33 @@
+name: Semantic model validation
+on:
+  push:
+    branches: [develop/factforge-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-encoder:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      CLAIM_ENCODER_PATH: ${{ runner.temp }}/claim-encoder
+      HF_HUB_DISABLE_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-dev.txt -r requirements-semantic.txt pip-audit
+      - run: pip-audit
+      - run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          snapshot_download("sentence-transformers/all-MiniLM-L6-v2", revision="c9745ed1d9f207416be6d2e6f8de32d1f16199bf", local_dir=os.environ["CLAIM_ENCODER_PATH"], allow_patterns=["*.json","*.txt","*.safetensors"])
+          PY
+      - run: python -m pytest -q tests/test_real_semantic.py
+        env:
+          HF_HUB_OFFLINE: '1'
+          TRANSFORMERS_OFFLINE: '1'

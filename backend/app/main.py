@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -11,7 +12,13 @@ from app.services.ml_service import registry
 configure_logging()
 settings = get_settings()
 
+@asynccontextmanager
+async def lifespan(app):
+    init_db()
+    yield
+
 app = FastAPI(
+    lifespan=lifespan,
     title=settings.app_name,
     description="Fake-news / misinformation detection API",
     version="2.0.0",
@@ -24,11 +31,6 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
-
-
-@app.on_event("startup")
-def on_startup() -> None:
-    init_db()
 
 
 @app.get("/", tags=["meta"])
