@@ -1,0 +1,64 @@
+import hashlib
+import json
+from dataclasses import asdict
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+from app.db.database import get_db
+from app.db.models import Investigation, SourceDocument
+from app.services.documents import parse_document, MAX_BYTES
+from app.services.claims import extract_candidates
+from app.services.scraper import extract_text_from_url
+
+router = APIRouter(prefix="/api/v1", tags=["documents"])
+
+class TextInput(BaseModel):
+    text: str = Field(min_length=1,max_length=100000)
+
+class URLInput(BaseModel):
+    url: str = Field(min_length=8,max_length=2048)
+
+def persist(case_id, data, kind, db):
+    if not db.get(Investigation,case_id):
+        raise HTTPException(404,"Investigation not found")
+    try:
+        chunks = parse_document(data,kind)
+        claims = extract_candidates(chunks)
+    except Exception:
+        raise HTTPException(422,"Document could not be parsed")
+    doc = SourceDocument(investigation_id=case_id,kind=kind,content_hash=hashlib.sha256(data).hexdigest(),chunks_json=json.dumps([asdict(c) for c in chunks]),claims_json=json.dumps(claims))
+    db.add(doc)
+    db.commit()
+    db.refresh(doc)
+    return {"id":doc.id,"claim_count":len(claims)}
+
+@router.post("/investigations/{case_id}/documents/text",status_code=201)
+def ingest_text(case_id:str,body:TextInput,db:Session=Depends(get_db)):
+    return persist(case_id,body.text.encode(),"text",db)
+
+@router.post("/investigations/{case_id}/documents/url",status_code=201)
+def ingest_url(case_id:str,body:URLInput,db:Session=Depends(get_db)):
+    if not db.get(Investigation,case_id):
+        raise HTTPException(404,"Investigation not found")
+    try:
+        data=extract_text_from_url(body.url).encode()
+    except Exception:
+        raise HTTPException(422,"URL extraction failed")
+    return persist(case_id,data,"text",db)
+
+@router.post("/investigations/{case_id}/documents/file",status_code=201)
+def ingest_file(case_id:str,file:UploadFile=File(...),db:Session=Depends(get_db)):
+    kind={"pdf":"pdf","docx":"docx","txt":"text"}.get((file.filename or "").rsplit(".",1)[-1].lower())
+    if not kind:
+        raise HTTPException(415,"Unsupported format")
+    data=file.file.read(MAX_BYTES+1)
+    if len(data)>MAX_BYTES:
+        raise HTTPException(413,"Document too large")
+    return persist(case_id,data,kind,db)
+
+@router.get("/documents/{document_id}")
+def read_document(document_id:str,db:Session=Depends(get_db)):
+    doc=db.get(SourceDocument,document_id)
+    if not doc:
+        raise HTTPException(404,"Document not found")
+    return {"id":doc.id,"kind":doc.kind,"chunks":json.loads(doc.chunks_json),"claims":json.loads(doc.claims_json)}

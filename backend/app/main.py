@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import history, predict, investigations
+from app.api.routes import history, predict, investigations, documents
 from app.core.config import get_settings
 from app.core.logging_config import configure_logging
 from app.db.database import init_db
@@ -45,3 +45,5 @@ app.include_router(predict.router)
 app.include_router(history.router)
 
 app.include_router(investigations.router)
+
+app.include_router(documents.router)

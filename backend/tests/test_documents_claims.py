@@ -19,3 +19,23 @@ def test_invalid_pdf():
 def test_empty_document():
     with pytest.raises(ValueError):
         parse_document(b"  ","text")
+
+
+def test_independent_clause_mapping():
+    text = "The population increased in 2020; the economy decreased in 2021."
+    claims = extract_candidates([Chunk(text,"line:1")])
+    assert len(claims)==2
+    for claim in claims:
+        span=claim["occurrences"][0]
+        assert text[span["start"]:span["end"]]==claim["text"]
+
+def test_docx_table():
+    from docx import Document
+    from io import BytesIO
+    doc=Document()
+    doc.add_paragraph("The population increased in 2020.")
+    doc.add_table(rows=1,cols=1).cell(0,0).text="Recorded population"
+    out=BytesIO()
+    doc.save(out)
+    chunks=parse_document(out.getvalue(),"docx")
+    assert [c.locator for c in chunks]==["paragraph:1","table:1:row:1"]
