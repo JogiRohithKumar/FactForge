@@ -15,7 +15,7 @@ router = APIRouter(tags=["prediction"])
 
 def _preview(text: str, limit: int = 160) -> str:
     text = text.strip().replace("\n", " ")
-    return text[:limit] + ("..." if len(text) > limit else "")
+    return text if len(text) <= limit else text[:limit - 3] + "..."
 
 
 def _persist(db: Session, *, source_type: str, preview: str, result: dict) -> Verification:
@@ -26,8 +26,13 @@ def _persist(db: Session, *, source_type: str, preview: str, result: dict) -> Ve
         confidence=result["confidence"],
     )
     db.add(record)
-    db.commit()
-    db.refresh(record)
+    try:
+        db.commit()
+        db.refresh(record)
+    except Exception:
+        db.rollback()
+        logger.exception("Could not persist prediction")
+        raise HTTPException(status_code=500, detail="Could not save prediction") from None
     return record
 
 
