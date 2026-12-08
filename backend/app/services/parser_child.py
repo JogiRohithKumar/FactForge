@@ -29,6 +29,16 @@ def main():
     resource.setrlimit(resource.RLIMIT_CPU,(10,10))
     resource.setrlimit(resource.RLIMIT_AS,(768*1024*1024,768*1024*1024))
     from app.services.documents import parse_document, MAX_BYTES
+    # Preload parser modules before denying filesystem reads.
+    import docx
+    import pypdf
+    import encodings.cp437
+    import encodings.utf_8
+    from docx import Document
+    from io import BytesIO
+    warmup = BytesIO()
+    Document().save(warmup)
+    Document(BytesIO(warmup.getvalue()))
     # Landlock restricts filesystem access after parser dependencies load.
     import os
     import platform
