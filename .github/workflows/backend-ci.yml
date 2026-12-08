@@ -18,3 +18,21 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: python -m compileall -q app
       - run: python -m pytest -q
+  dependency-review:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-dev.txt
+      - run: pip install pip-audit pip-licenses
+      - run: pip-licenses --format=json --output-file=dependency-licenses.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-licenses
+          path: backend/dependency-licenses.json
+      - run: pip-audit -r requirements.txt
