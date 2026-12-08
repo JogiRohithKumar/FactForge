@@ -61,3 +61,4 @@ class SourceDocument(Base):
     content_hash: Mapped[str] = mapped_column(String(64))
     chunks_json: Mapped[str] = mapped_column(Text)
     claims_json: Mapped[str] = mapped_column(Text)
+    source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
