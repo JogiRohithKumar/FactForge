@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     # --- Database ---
     database_url: str = f"sqlite:///{BASE_DIR / 'factforge.db'}"
 
+    redis_url: str = "redis://localhost:6379/0"
     # --- ML model artifacts ---
     model_path: Path = BASE_DIR / "app" / "model" / "fake_news_model.pkl"
     vectorizer_path: Path = BASE_DIR / "app" / "model" / "tfidf_vectorizer.pkl"

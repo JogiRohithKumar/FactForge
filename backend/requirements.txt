@@ -16,3 +16,5 @@ lxml_html_clean>=0.4.7,<1
 newspaper3k==0.2.8
 python-dotenv>=1.2.2,<2
 psycopg2-binary==2.9.10
+alembic>=1.14,<2
+celery[redis]>=5.5,<6
