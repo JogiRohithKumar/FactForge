@@ -1,0 +1,3 @@
+# Phase 3 increment 1
+
+Local parsing services for text, PDF and DOCX, with page/paragraph/table locators, input limits and candidate sentence extraction. Exact normalized deduplication retains occurrence offsets within extracted chunks. Heuristic checkworthiness and year mentions are preliminary metadata, not truth or temporal consistency judgments. No public upload endpoint yet: parser isolation, persistent document/claim schema, semantic deduplication, atomic decomposition, temporal comparison and integration tests remain. PDF OCR and precise original PDF coordinates are not supported. Dependencies and tests await CI.
