@@ -1,9 +1,11 @@
 # Foundation hardening
 
-First increment: synchronous FastAPI handlers for blocking work, one bounded HTTP download path with redirects rejected, baseline validation tests and backend CI.
+Development branch preserves main. Implemented synchronous handlers for blocking work, pinned public-IP fetching with hostname TLS validation, redirect rejection, bounded HTML reads, local parser fallback, preview length enforcement, rollback handling, and class-aware probability lookup.
 
-The existing classifier remains an experimental baseline, not factual verification.
+Both training scripts now use the vectorizer's built-in preprocessing, matching inference for newly trained artifacts. Existing pickles remain unchanged; retraining and evaluating them is required before claiming preprocessing alignment for deployed artifacts. The classifier is experimental and not factual verification.
 
-Outstanding: connection-level SSRF enforcement (DNS rebinding), total fetch deadline, safe secondary local parser, consistent training/inference preprocessing with retraining, database transaction tests, API regression tests, dependency/license review and CI verification. Do not expose the URL ingestion endpoint publicly until network isolation and SSRF enforcement are validated.
+Regression tests cover validation, unsafe addresses, prediction persistence, history and unavailable models. CI must pass for the latest commit.
 
-Future phases: durable jobs and PostgreSQL; document and claim intelligence; evidence retrieval; evidence verification; authenticated dashboard and review; deployment and evaluation.
+Remaining release gates: real network integration tests (including slow headers and DNS behavior), strict end-to-end fetch deadline, parser network isolation, dependency vulnerability and license review, artifact retraining and evaluation. Legacy history is unauthenticated; do not expose publicly. No production readiness claim.
+
+Next phase: PostgreSQL migrations and durable background jobs.

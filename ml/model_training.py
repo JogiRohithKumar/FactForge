@@ -10,13 +10,10 @@ joblib-pickled sklearn models are NOT guaranteed compatible across
 scikit-learn versions, and a mismatch fails silently as an unpickling
 error at serve time rather than a training-time error.
 """
-import string
 from pathlib import Path
 
 import joblib
-import nltk
 import pandas as pd
-from nltk.corpus import stopwords
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import classification_report
@@ -27,33 +24,20 @@ DATA_PATH = ML_DIR / "data" / "news_combined.csv"
 MODEL_OUT_DIR = ML_DIR.parent / "backend" / "app" / "model"
 
 
-def clean_text(text: str, stop_words: set) -> str:
-    text = text.lower()
-    text = "".join(c for c in text if c not in string.punctuation)
-    tokens = [w for w in text.split() if w not in stop_words]
-    return " ".join(tokens)
-
-
 def main() -> None:
     if not DATA_PATH.exists():
         raise FileNotFoundError(
             f"{DATA_PATH} not found. Run data_preparation.py first."
         )
 
-    try:
-        nltk.data.find("corpora/stopwords")
-    except LookupError:
-        nltk.download("stopwords")
-    stop_words = set(stopwords.words("english"))
-
     df = pd.read_csv(DATA_PATH)
-    df["content"] = df["content"].fillna("").apply(lambda t: clean_text(t, stop_words))
+    df["content"] = df["content"].fillna("").astype(str)
 
     x_train, x_test, y_train, y_test = train_test_split(
         df["content"], df["label"], test_size=0.2, random_state=42
     )
 
-    vectorizer = TfidfVectorizer(max_features=5000)
+    vectorizer = TfidfVectorizer(max_features=5000, lowercase=True)
     x_train_vec = vectorizer.fit_transform(x_train)
     x_test_vec = vectorizer.transform(x_test)
 
