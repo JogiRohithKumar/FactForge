@@ -26,7 +26,7 @@ def relevance(claim,quote):
     terms=tokens(claim)
     return len(terms & tokens(quote))/max(1,len(terms))
 
-def verify(claim,records,engine=None,threshold=0.85,reviewed_sources=(),calibrated=False):
+def verify(claim,records,engine=None,threshold=0.85,reviewed_sources=(),calibrated=False,source_reviews=None):
     if engine is None:
         return {"verdict":"insufficient_evidence","reason":"Stance engine unavailable","citations":[]}
     candidates=[]
@@ -65,4 +65,4 @@ def verify(claim,records,engine=None,threshold=0.85,reviewed_sources=(),calibrat
     stances={c["stance"] for c in eligible}
     # A model's stance is a candidate assessment, not an independently established fact.
     candidate="conflicting" if len(stances)==2 else "supported" if "entailment" in stances else "contradicted" if "contradiction" in stances else "insufficient_evidence"
-    return {"verdict":aggregate(eligible,reviewed_sources,calibrated),"candidate_verdict":candidate,"stance_engine":type(engine).__name__,"evaluated_passages":len(candidates),"reason":"Candidate stance requires source credibility and calibration validation","citations":citations,"review_required":True}
+    return {"verdict":aggregate(eligible,reviewed_sources,calibrated,source_reviews),"candidate_verdict":candidate,"stance_engine":type(engine).__name__,"evaluated_passages":len(candidates),"reason":"Candidate stance requires source credibility and calibration validation","citations":citations,"review_required":True}
