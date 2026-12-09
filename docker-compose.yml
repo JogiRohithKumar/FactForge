@@ -3,6 +3,7 @@ x-backend-env: &backend-env
   ENVIRONMENT: development
   DATABASE_URL: postgresql+psycopg2://factforge:factforge_local@postgres:5432/factforge
   REDIS_URL: redis://redis:6379/0
+  SEARXNG_URL: http://searxng:8080
 services:
   postgres:
     image: pgvector/pgvector:pg16
@@ -22,6 +23,14 @@ services:
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis-data:/data
+  searxng:
+    image: searxng/searxng:latest
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-factforge-local-development-only}
+    volumes:
+      - ./infra/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    expose:
+      - "8080"
   migrate:
     build: ./backend
     environment: *backend-env
@@ -41,10 +50,13 @@ services:
     build: ./backend
     environment: *backend-env
     command: ["celery", "-A", "app.workers.celery_app:celery_app", "worker", "--loglevel=INFO"]
+    # Search remains internal to the Compose network.
     depends_on:
       migrate:
         condition: service_completed_successfully
       redis:
+        condition: service_started
+      searxng:
         condition: service_started
   scheduler:
     build: ./backend
