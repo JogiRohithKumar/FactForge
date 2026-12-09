@@ -1,6 +1,7 @@
 """Evidence stance aggregation. Model scores are not calibrated truth probabilities."""
 import hashlib
 import math
+from app.services.verdict_policy import aggregate
 from app.services.citation_integrity import validate_citation,source_profile
 from urllib.parse import urlsplit
 
@@ -17,7 +18,7 @@ def passages(record):
     # Exact excerpt offsets, not offsets into the original webpage.
     return [(i,text[i:i+900]) for i in range(0,min(len(text),12000),750) if text[i:i+900].strip()]
 
-def verify(claim,records,engine=None,threshold=0.85):
+def verify(claim,records,engine=None,threshold=0.85,reviewed_sources=(),calibrated=False):
     if engine is None:
         return {"verdict":"insufficient_evidence","reason":"Stance engine unavailable","citations":[]}
     candidates=[]
@@ -50,4 +51,4 @@ def verify(claim,records,engine=None,threshold=0.85):
     stances={c["stance"] for c in citations}
     # A model's stance is a candidate assessment, not an independently established fact.
     candidate="conflicting" if len(stances)==2 else "supported" if "entailment" in stances else "contradicted" if "contradiction" in stances else "insufficient_evidence"
-    return {"verdict":"insufficient_evidence","candidate_verdict":candidate,"reason":"Candidate stance requires source credibility and calibration validation","citations":citations,"review_required":True}
+    return {"verdict":aggregate(citations,reviewed_sources,calibrated),"candidate_verdict":candidate,"reason":"Candidate stance requires source credibility and calibration validation","citations":citations,"review_required":True}
