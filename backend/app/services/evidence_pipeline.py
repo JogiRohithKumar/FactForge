@@ -1,4 +1,5 @@
 import os
+from app.services.evidence_verdict import evidence_assessment
 from app.services.evidence_cache import connection,cached_discovery
 from app.services.evidence_search import discover,SearxProvider,BraveProvider
 from app.services.evidence_retrieval import FactCheckProvider,retrieve,rank
@@ -18,4 +19,4 @@ def pipeline(claim,providers=None,model=None):
     records=retrieve(discovery["hits"])
     if model is None and os.getenv("CLAIM_ENCODER_PATH"):
         model=encoder()
-    return {"search_status":discovery["status"],"search_runs":discovery["runs"],"records":records,"ranked":rank(claim,records,model)}
+    return {"search_status":discovery["status"],"search_runs":discovery["runs"],"records":records,"ranked":rank(claim,records,model),"assessment":evidence_assessment(records)}
