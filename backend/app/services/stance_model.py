@@ -11,7 +11,7 @@ class LocalNLI:
         if set(self.labels.values())!={"entailment","contradiction","neutral"}:
             raise ValueError("NLI model must expose explicit stance labels")
 
-    def predict(self,pairs):
+    def raw_predict(self,pairs):
         import torch
         results=[]
         for start in range(0,len(pairs),8):
@@ -22,7 +22,31 @@ class LocalNLI:
             results.extend({self.labels[i]:v for i,v in enumerate(row)} for row in scores)
         return results
 
+class RelevanceGatedNLI:
+    """Abstain on unrelated passages; thresholds are provisional, not calibrated."""
+    def __init__(self,nli,encoder,minimum_similarity=0.35):
+        self.nli=nli
+        self.encoder=encoder
+        self.minimum_similarity=minimum_similarity
+
+    def predict(self,pairs):
+        if not pairs:
+            return []
+        import numpy as np
+        vectors=np.asarray(self.encoder.encode([text for pair in pairs for text in pair],normalize_embeddings=True))
+        similarities=np.sum(vectors[::2]*vectors[1::2],axis=1)
+        admitted=[i for i,s in enumerate(similarities) if np.isfinite(s) and s>=self.minimum_similarity]
+        results=[{"entailment":0.0,"contradiction":0.0,"neutral":1.0} for _ in pairs]
+        if admitted:
+            scores=self.nli.raw_predict([pairs[i] for i in admitted])
+            for i,score in zip(admitted,scores):
+                results[i]=score
+        return results
+
 @lru_cache(maxsize=1)
 def configured_stance_engine():
     path=os.getenv("NLI_MODEL_PATH")
-    return LocalNLI(path) if path else None
+    if not path or not os.getenv("CLAIM_ENCODER_PATH"):
+        return None
+    from app.services.claim_similarity import encoder
+    return RelevanceGatedNLI(LocalNLI(path),encoder())

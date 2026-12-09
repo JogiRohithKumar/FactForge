@@ -15,6 +15,8 @@ def test_real_nli():
         ("The capital of France is Paris.","Paris is not the capital of France.","contradiction"),
         ("The capital of France is Paris.","A dog is sleeping on a sofa.","neutral"),
     ]
+    raw=engine.nli.raw_predict([(p,h) for p,h,_ in cases])
+    print("Raw NLI labels:",[max(s,key=s.get) for s in raw])
     scores=engine.predict([(p,h) for p,h,_ in cases])
     assert [max(s,key=s.get) for s in scores]==[label for _,_,label in cases],scores
     premise,claim,_=cases[0]
