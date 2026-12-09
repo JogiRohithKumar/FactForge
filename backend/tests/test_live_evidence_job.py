@@ -9,7 +9,7 @@ from app.main import app
 
 @pytest.mark.skipif(os.getenv("LIVE_EVIDENCE_INTEGRATION")!="1",reason="Requires running Compose worker and live search")
 def test_broker_delivered_evidence():
-    claim="Earth orbits the Sun"
+    claim=os.getenv("LIVE_TEST_CLAIM","Earth orbits the Sun")
     cid="c"*64
     with SessionLocal.begin() as db:
         case=Investigation(title="Live evidence integration")
@@ -34,3 +34,10 @@ def test_broker_delivered_evidence():
         assert result["records"],"No discovered sources"
         assert result["ranked"],"No retrieved source content"
         assert all(r["content_hash"] and r["discovery"] for r in result["ranked"])
+        if os.getenv("REQUIRE_LIVE_NLI")=="1":
+            assessment=result["assessment"]
+            assert assessment["stance_engine"]=="RelevanceGatedNLI",assessment
+            assert assessment["evaluated_passages"]>0
+            assert result["vector_matches"],result
+            assert all(c["integrity_valid"] for c in assessment["citations"])
+            print("Live verification:",claim,assessment["candidate_verdict"],assessment["verdict"])

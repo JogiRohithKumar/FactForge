@@ -1,0 +1,11 @@
+services:
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.verification
+    environment:
+      CLAIM_ENCODER_PATH: /models/encoder
+      NLI_MODEL_PATH: /models/nli
+    volumes:
+      - ${FACTFORGE_MODEL_DIR:-./models}:/models:ro
+    command: ["celery", "-A", "app.workers.celery_app:celery_app", "worker", "--loglevel=INFO", "--concurrency=1"]
