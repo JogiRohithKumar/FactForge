@@ -33,3 +33,27 @@ def proposition_profile(claim,quote):
     return {"claim_numbers":numeric_profile(claim),"evidence_numbers":numeric_profile(quote),
             "claim_years":sorted(years(claim)),"evidence_years":sorted(years(quote)),
             "scope_flags":scope_flags(claim,quote)}
+
+def quantity_pairs(text):
+    from decimal import Decimal
+    scales={"million":1000000,"billion":1000000000,"thousand":1000}
+    pairs=[]
+    for m in re.finditer(r"(?<![\w.])(\d+(?:,\d{3})*(?:\.\d+)?)\s*(million|billion|thousand|percent|%|kilograms?|kg|kilometers?|km)(?!\w)",text,re.I):
+        n=Decimal(m[1].replace(",",""))
+        unit=m[2].lower()
+        if unit in scales:
+            n*=scales[unit]
+            unit="count"
+        unit={"percent":"%","kilogram":"kg","kilograms":"kg","kilometer":"km","kilometers":"km"}.get(unit,unit)
+        pairs.append((unit,n))
+    return pairs
+
+def alignment_flags(claim,quote,stance):
+    flags=[]
+    if stance=="entailment":
+        a,b=quantity_pairs(claim),quantity_pairs(quote)
+        if a and not all(pair in b for pair in a):
+            flags.append("quantity_not_confirmed")
+        if years(claim) and not years(claim).issubset(years(quote)):
+            flags.append("claim_year_not_confirmed")
+    return flags

@@ -2,7 +2,7 @@
 import hashlib
 import math
 import re
-from app.services.verification_scope import scope_flags,proposition_profile
+from app.services.verification_scope import scope_flags,proposition_profile,alignment_flags
 from app.services.verdict_policy import aggregate
 from app.services.citation_integrity import validate_citation,source_profile
 from urllib.parse import urlsplit
@@ -58,7 +58,7 @@ def verify(claim,records,engine=None,threshold=0.85,reviewed_sources=(),calibrat
     citations=[c for c in citations if c["integrity_valid"]]
     for c in citations:
         c["proposition_profile"]=proposition_profile(claim,c["quote"])
-        c["scope_flags"]=c["proposition_profile"]["scope_flags"]
+        c["scope_flags"]=c["proposition_profile"]["scope_flags"]+alignment_flags(claim,c["quote"],c["stance"])
         if c["stance"]=="contradiction" and len(claim.split())>=3 and relevance(claim,c["quote"])<0.6:
             c["scope_flags"].append("weak_proposition_alignment")
     eligible=[c for c in citations if not c["scope_flags"]]
