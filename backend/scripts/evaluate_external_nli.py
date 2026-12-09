@@ -27,6 +27,12 @@ def load_dataset():
             result[name]=([json.loads(line) for line in data.splitlines() if line.strip()],hashlib.sha256(data).hexdigest())
     return result
 
+def selective_metrics(rows):
+    accepted=[r for r in rows if max(r["scores"],key=r["scores"].get)!="neutral" and max(r["scores"].values())>=0.85]
+    correct=sum(max(r["scores"],key=r["scores"].get)==r["expected"] for r in accepted)
+    contradictions=[r for r in accepted if max(r["scores"],key=r["scores"].get)=="contradiction"]
+    return {"accepted":len(accepted),"coverage":len(accepted)/max(1,len(rows)),"accepted_accuracy":correct/max(1,len(accepted)),"contradiction_precision":sum(r["expected"]=="contradiction" for r in contradictions)/max(1,len(contradictions))}
+
 def main():
     dataset=load_dataset()
     corpus,ch=dataset["corpus.jsonl"]
@@ -46,15 +52,22 @@ def main():
     if engine is None:
         raise RuntimeError("Missing pinned models")
     rows=[]
+    raw_rows=[]
     for start in range(0,len(pairs),16):
         batch=pairs[start:start+16]
-        scores=engine.predict([(p[0],p[1]) for p in batch])
+        inputs=[(p[0],p[1]) for p in batch]
+        scores=engine.predict(inputs)
+        raw_scores=engine.nli.raw_predict(inputs)
+        raw_rows.extend({"expected":p[2],"scores":score,"claim_id":p[3]} for p,score in zip(batch,raw_scores))
         rows.extend({"expected":p[2],"scores":score,"claim_id":p[3]} for p,score in zip(batch,scores))
     report=evaluate(rows)
+    report["raw_nli"]=evaluate(raw_rows)
+    report["raw_rows"]=raw_rows
+    report["selective_metrics"]=selective_metrics(rows)
     report.update(dataset="SciFact dev",corpus_sha256=ch,claims_sha256=dh,unique_claims=len({p[3] for p in pairs}),rows=rows,limitations=["Gold evidence only","No neutral examples","No independent training-overlap audit","Not production calibration"])
     with open("external-nli-report.json","w") as out:
         json.dump(report,out,indent=2)
-    print(json.dumps({k:v for k,v in report.items() if k!="rows"}))
+    print(json.dumps({k:v for k,v in report.items() if k not in {"rows","raw_rows"}}))
 
 if __name__=="__main__":
     main()
