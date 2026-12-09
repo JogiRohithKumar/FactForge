@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose up -d --build postgres redis migrate searxng backend
+      - run: docker compose up -d --build postgres redis migrate searxng backend worker scheduler
       - name: Validate internal search endpoint
         run: |
           docker compose exec -T backend python - <<'PY'
@@ -33,6 +33,10 @@ jobs:
           assert result["hits"],"No live upstream results; check engine connectivity"
           print("Live search returned",len(result["hits"]),"unique URLs")
           PY
+      - name: Validate persistence, cache and recovery
+        run: |
+          docker compose exec -T backend pip install -r requirements-dev.txt
+          docker compose exec -T -e EVIDENCE_INTEGRATION=1 backend python -m pytest -q tests/test_evidence_integration.py
       - if: always()
         run: docker compose logs --tail=100 searxng
       - if: always()
