@@ -24,7 +24,7 @@ jobs:
       - name: Exercise live evidence and model inference
         run: |
           for claim in "Earth orbits the Sun" "India gained independence in 1947" "Python was first released in 1991"; do
-            docker compose exec -T -e LIVE_EVIDENCE_INTEGRATION=1 -e REQUIRE_LIVE_NLI=1 -e "LIVE_TEST_CLAIM=$claim" backend python -m pytest -q -s tests/test_live_evidence_job.py
+            docker compose exec -T -e LIVE_EVIDENCE_INTEGRATION=1 -e REQUIRE_LIVE_NLI=1 -e EXPECTED_CANDIDATE_VERDICT=supported -e "LIVE_TEST_CLAIM=$claim" backend python -m pytest -q -s tests/test_live_evidence_job.py
           done
       - if: always()
         run: docker compose logs --tail=100 worker searxng

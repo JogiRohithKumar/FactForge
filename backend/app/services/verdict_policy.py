@@ -1,5 +1,5 @@
 """Explicit reviewed-source policy; automated NLI alone is not a truth authority."""
-from urllib.parse import urlsplit
+from app.services.citation_integrity import source_identity
 
 def aggregate(citations,reviewed_sources=(),calibrated=False):
     if not calibrated:
@@ -8,7 +8,7 @@ def aggregate(citations,reviewed_sources=(),calibrated=False):
     groups={"entailment":set(),"contradiction":set()}
     for c in citations:
         if c.get("integrity_valid") and c.get("url") in approved and c.get("stance") in groups:
-            groups[c["stance"]].add(urlsplit(c["url"]).hostname)
+            groups[c["stance"]].add(source_identity(c["url"]))
     support,oppose=groups["entailment"],groups["contradiction"]
     if support and oppose: return "conflicting"
     if len(support)>=2: return "supported"

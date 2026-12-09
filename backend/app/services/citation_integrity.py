@@ -25,4 +25,9 @@ def source_identity(url):
 def source_profile(record):
     # Domain type is descriptive metadata, never proof of reliability.
     host=source_identity(record["url"])
-    return {"host":host,"institutional_domain":host.endswith((".gov",".gov.in",".edu",".ac.uk",".ac.in")),"credibility":"unreviewed"}
+    institutional=host.endswith((".gov",".gov.in",".edu",".ac.uk",".ac.in",".mil"))
+    return {"host":host,"institutional_domain":institutional,"credibility":"unreviewed",
+            "transport_https":urlsplit(record["url"]).scheme=="https",
+            "retrieved_at":record.get("retrieved_at"),
+            "content_fingerprint":record.get("content_hash"),
+            "review_requirements":["publisher_identity","claim_specific_expertise","primary_source","independent_corroboration"]}
