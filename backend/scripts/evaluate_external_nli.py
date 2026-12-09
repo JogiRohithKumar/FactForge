@@ -5,6 +5,7 @@ import hashlib
 import io
 import tarfile
 import json
+import os
 import urllib.request
 from app.services.stance_model import configured_stance_engine
 from app.services.calibration_report import evaluate
@@ -65,6 +66,7 @@ def main():
     report["raw_rows"]=raw_rows
     report["selective_metrics"]=selective_metrics(rows)
     report.update(dataset="SciFact dev",corpus_sha256=ch,claims_sha256=dh,unique_claims=len({p[3] for p in pairs}),rows=rows,limitations=["Gold evidence only","No neutral examples","No independent training-overlap audit","Not production calibration"])
+    report["model_id"]=os.getenv("EVALUATION_MODEL_ID","baseline")
     with open("external-nli-report.json","w") as out:
         json.dump(report,out,indent=2)
     print(json.dumps({k:v for k,v in report.items() if k not in {"rows","raw_rows"}}))
