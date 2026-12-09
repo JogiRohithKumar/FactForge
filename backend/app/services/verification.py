@@ -1,6 +1,7 @@
 """Evidence stance aggregation. Model scores are not calibrated truth probabilities."""
 import hashlib
 import math
+import re
 from app.services.verification_scope import scope_flags
 from app.services.verdict_policy import aggregate
 from app.services.citation_integrity import validate_citation,source_profile
@@ -17,14 +18,20 @@ def passages(record):
     except (ValueError,KeyError):
         return []
     # Exact excerpt offsets, not offsets into the original webpage.
-    return [(i,text[i:i+900]) for i in range(0,min(len(text),12000),750) if text[i:i+900].strip()]
+    return [(m.start(),m.group()) for m in re.finditer(r"[^\n]+?(?:[.!?](?=\s|$)|\n|$)",text[:12000]) if m.group().strip() and len(m.group())<=1200]
+
+def relevance(claim,quote):
+    stop={"the","a","an","in","of","is","was","were","are","to","and","on","at","by","first"}
+    tokens=lambda s:set(re.findall(r"[a-z]+",s.lower()))-stop
+    terms=tokens(claim)
+    return len(terms & tokens(quote))/max(1,len(terms))
 
 def verify(claim,records,engine=None,threshold=0.85,reviewed_sources=(),calibrated=False):
     if engine is None:
         return {"verdict":"insufficient_evidence","reason":"Stance engine unavailable","citations":[]}
     candidates=[]
     for record in records[:10]:
-        for offset,quote in passages(record)[:8]:
+        for offset,quote in sorted(passages(record),key=lambda p:relevance(claim,p[1]),reverse=True)[:8]:
             candidates.append((record,offset,quote))
     if not candidates:
         return {"verdict":"insufficient_evidence","reason":"No usable evidence","citations":[]}
@@ -32,7 +39,7 @@ def verify(claim,records,engine=None,threshold=0.85,reviewed_sources=(),calibrat
     if len(scores)!=len(candidates):
         raise ValueError("Invalid stance output")
     citations=[]
-    seen=set()
+    best={}
     for (record,offset,quote),score in zip(candidates,scores):
         if set(score)!={"entailment","contradiction","neutral"} or not all(math.isfinite(v) and 0<=v<=1 for v in score.values()) or abs(sum(score.values())-1)>0.01:
             raise ValueError("Invalid stance scores")
@@ -40,10 +47,10 @@ def verify(claim,records,engine=None,threshold=0.85,reviewed_sources=(),calibrat
         if stance=="neutral" or score[stance]<threshold:
             continue
         key=(record["url"],stance)
-        if key in seen:
+        if key in best and best[key]["model_score"]>=score[stance]:
             continue
-        seen.add(key)
-        citations.append({"url":record["url"],"quote":quote,"excerpt_offset":offset,"content_hash":record["content_hash"],"quote_hash":hashlib.sha256(quote.encode()).hexdigest(),"stance":stance,"model_score":float(score[stance])})
+        best[key]=({"url":record["url"],"quote":quote,"excerpt_offset":offset,"content_hash":record["content_hash"],"quote_hash":hashlib.sha256(quote.encode()).hexdigest(),"stance":stance,"model_score":float(score[stance])})
+    citations=list(best.values())
     for citation in citations:
         record=next(r for r in records if r["url"]==citation["url"])
         citation["integrity_valid"]=validate_citation(citation,record)
@@ -51,6 +58,8 @@ def verify(claim,records,engine=None,threshold=0.85,reviewed_sources=(),calibrat
     citations=[c for c in citations if c["integrity_valid"]]
     for c in citations:
         c["scope_flags"]=scope_flags(claim,c["quote"])
+        if c["stance"]=="contradiction" and len(claim.split())>=3 and relevance(claim,c["quote"])<0.6:
+            c["scope_flags"].append("weak_proposition_alignment")
     eligible=[c for c in citations if not c["scope_flags"]]
     stances={c["stance"] for c in eligible}
     # A model's stance is a candidate assessment, not an independently established fact.
