@@ -13,6 +13,7 @@ jobs:
         working-directory: backend
     env:
       CLAIM_ENCODER_PATH: /tmp/factforge-claim-encoder
+      NLI_MODEL_PATH: /tmp/factforge-nli
       HF_HUB_DISABLE_TELEMETRY: '1'
     steps:
       - uses: actions/checkout@v4
@@ -26,8 +27,13 @@ jobs:
           import os
           from huggingface_hub import snapshot_download
           snapshot_download("sentence-transformers/all-MiniLM-L6-v2", revision="c9745ed1d9f207416be6d2e6f8de32d1f16199bf", local_dir=os.environ["CLAIM_ENCODER_PATH"], allow_patterns=["*.json","*.txt","*.safetensors"])
+          from huggingface_hub import HfApi
+          model="cross-encoder/nli-deberta-v3-small"
+          revision=HfApi().model_info(model).sha
+          print("NLI model revision:",revision)
+          snapshot_download(model, revision=revision, local_dir=os.environ["NLI_MODEL_PATH"], allow_patterns=["*.json","*.txt","*.model","*.safetensors"])
           PY
-      - run: python -m pytest -q tests/test_real_semantic.py tests/test_real_evidence_ranking.py
+      - run: python -m pytest -q tests/test_real_semantic.py tests/test_real_evidence_ranking.py tests/test_real_nli.py
         env:
           HF_HUB_OFFLINE: '1'
           TRANSFORMERS_OFFLINE: '1'

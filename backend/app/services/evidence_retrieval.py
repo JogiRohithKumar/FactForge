@@ -26,7 +26,7 @@ def retrieve(hits,fetch=extract_text_from_url):
             content=fetch(url)
             if not content.strip():
                 raise ValueError("Empty content")
-            record.update(status="retrieved",content_hash=hashlib.sha256(content.encode()).hexdigest(),excerpt=content[:12000])
+            record.update(status="retrieved",content_hash=hashlib.sha256(content.encode()).hexdigest(),excerpt=content[:12000],excerpt_hash=hashlib.sha256(content[:12000].encode()).hexdigest())
         except Exception:
             record.update(status="unavailable",content_hash=None,excerpt="")
         return record

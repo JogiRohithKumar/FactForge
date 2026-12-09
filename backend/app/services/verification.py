@@ -1,6 +1,7 @@
 """Evidence stance aggregation. Model scores are not calibrated truth probabilities."""
 import hashlib
 import math
+from app.services.citation_integrity import validate_citation,source_profile
 from urllib.parse import urlsplit
 
 def passages(record):
@@ -41,6 +42,11 @@ def verify(claim,records,engine=None,threshold=0.85):
             continue
         seen.add(key)
         citations.append({"url":record["url"],"quote":quote,"excerpt_offset":offset,"content_hash":record["content_hash"],"quote_hash":hashlib.sha256(quote.encode()).hexdigest(),"stance":stance,"model_score":float(score[stance])})
+    for citation in citations:
+        record=next(r for r in records if r["url"]==citation["url"])
+        citation["integrity_valid"]=validate_citation(citation,record)
+        citation["source_profile"]=source_profile(record)
+    citations=[c for c in citations if c["integrity_valid"]]
     stances={c["stance"] for c in citations}
     # A model's stance is a candidate assessment, not an independently established fact.
     candidate="conflicting" if len(stances)==2 else "supported" if "entailment" in stances else "contradicted" if "contradiction" in stances else "insufficient_evidence"

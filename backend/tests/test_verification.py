@@ -1,4 +1,5 @@
 import pytest
+from app.services.citation_integrity import digest
 from app.services.verification import verify
 
 class Engine:
@@ -7,7 +8,7 @@ class Engine:
         return [{k:0.98 if k==label else 0.01 for k in ("entailment","contradiction","neutral")} for label in self.labels]
 
 def record(i):
-    return {"url":f"https://example.org/{i}","status":"retrieved","excerpt":"Evidence text","content_hash":"a"*64}
+    return {"url":f"https://example.org/{i}","status":"retrieved","excerpt":"Evidence text","content_hash":"a"*64,"excerpt_hash":digest("Evidence text")}
 
 @pytest.mark.parametrize("labels,expected",[ (["entailment"],"supported"),(["contradiction"],"contradicted"),(["neutral"],"insufficient_evidence"),(["entailment","contradiction"],"conflicting")])
 def test_candidate_stances(labels,expected):
