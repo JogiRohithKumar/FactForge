@@ -57,3 +57,18 @@ def alignment_flags(claim,quote,stance):
         if years(claim) and not years(claim).issubset(years(quote)):
             flags.append("claim_year_not_confirmed")
     return flags
+
+def temporal_alignment(claim,quote,as_of=None):
+    """Retrieval time is not publication time or the date of the asserted fact."""
+    as_of=as_of or date.today()
+    relative=bool(re.search(r"\b(currently|today|latest|now|incumbent|current)\b",claim,re.I))
+    claim_years=years(claim)
+    evidence_years=years(quote)
+    flags=[]
+    if relative:
+        flags.append("current_fact_requires_dated_source_review")
+    if any(int(y)>as_of.year for y in claim_years):
+        flags.append("future_claim_requires_review")
+    if claim_years and evidence_years and not claim_years.intersection(evidence_years):
+        flags.append("event_date_mismatch")
+    return {"as_of":as_of.isoformat(),"relative_time":relative,"claim_years":sorted(claim_years),"evidence_years":sorted(evidence_years),"flags":flags}
