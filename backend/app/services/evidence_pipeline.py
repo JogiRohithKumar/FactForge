@@ -1,4 +1,6 @@
 import os
+from app.services.verification_scope import components,temporal_profile
+from app.services.verdict_policy import combine_components
 from app.services.verification import verify
 from app.services.stance_model import configured_stance_engine
 from app.services.evidence_cache import connection,cached_discovery
@@ -21,4 +23,11 @@ def pipeline(claim,providers=None,model=None):
     if model is None and os.getenv("CLAIM_ENCODER_PATH"):
         model=encoder()
     ranked=rank(claim,records,model)
-    return {"search_status":discovery["status"],"search_runs":discovery["runs"],"records":records,"ranked":ranked,"assessment":verify(claim,ranked,configured_stance_engine())}
+    engine=configured_stance_engine()
+    assessment=verify(claim,ranked,engine)
+    assessment["temporal_profile"]=temporal_profile(claim)
+    parts=components(claim)
+    if len(parts)>1:
+        assessment["components"]=[{"claim":part,**verify(part,ranked,engine)} for part in parts]
+        assessment["component_verdict"]=combine_components([p["verdict"] for p in assessment["components"]])
+    return {"search_status":discovery["status"],"search_runs":discovery["runs"],"records":records,"ranked":ranked,"assessment":assessment}

@@ -41,3 +41,5 @@ def test_broker_delivered_evidence():
             assert result["vector_matches"],result
             assert all(c["integrity_valid"] for c in assessment["citations"])
             print("Live verification:",claim,assessment["candidate_verdict"],assessment["verdict"])
+            for c in assessment["citations"]:
+                print("Evidence audit:",c["url"],c["stance"],c["model_score"],c.get("scope_flags"),c["quote"][:300])

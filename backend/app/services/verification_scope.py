@@ -1,0 +1,27 @@
+"""Conservative scope checks; ambiguous evidence is retained for review."""
+import re
+from datetime import date
+
+def years(text):
+    return set(re.findall(r"\b(?:19|20)\d{2}\b",text))
+
+def scope_flags(claim,quote):
+    a,b=years(claim),years(quote)
+    flags=[]
+    if a and b and not a.intersection(b):
+        flags.append("different_year_scope")
+    if len(b)>1:
+        flags.append("multiple_evidence_years")
+    if re.search(r"\b(if|might|could|allegedly|fictional|hypothetical)\b",quote,re.I):
+        flags.append("qualified_evidence")
+    return flags
+
+def components(claim):
+    if re.search(r'\b(if|unless|according to|said|claimed)\b|["“”]',claim,re.I):
+        return [claim]
+    parts=re.split(r";|\s+and\s+(?=(?:the\s+)?[\w-]+(?:\s+[\w-]+){0,3}?\s+(?:is|are|was|were|has|have)\b)",claim,flags=re.I)
+    parts=[p.strip() for p in parts]
+    return parts if 1<len(parts)<=5 and all(len(p.split())>=4 for p in parts) else [claim]
+
+def temporal_profile(claim):
+    return {"explicit_years":sorted(years(claim)),"future_year":any(int(y)>date.today().year for y in years(claim)),"requires_review":bool(years(claim) or re.search(r"\b(currently|today|latest|now)\b",claim,re.I))}

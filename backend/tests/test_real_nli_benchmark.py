@@ -1,5 +1,6 @@
 import os
 import pytest
+from app.services.calibration_report import evaluate
 from app.services.stance_model import configured_stance_engine
 
 CASES=[
@@ -25,5 +26,6 @@ def test_challenge_set():
         predicted=max(score,key=score.get)
         correct+=predicted==label
         print({"claim":h,"expected":label,"predicted":predicted,"scores":score})
+    print("Evaluation report:",evaluate([{"expected":label,"scores":score} for (_,_,label),score in zip(CASES,scores)]))
     print(f"Challenge set: {correct}/{len(CASES)}")
     assert correct>=10, "Provisional challenge-set acceptance threshold not met"
