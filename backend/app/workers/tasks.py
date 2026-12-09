@@ -3,7 +3,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import select, update, or_, and_
 from app.db.database import SessionLocal
-from app.db.models import VerificationJob
+from app.db.models import VerificationJob, EvidenceRun
 from app.services.ml_service import get_prediction
 from app.workers.celery_app import celery_app
 
@@ -45,24 +45,49 @@ def recover():
         ids = db.scalars(select(VerificationJob.id).where(or_(VerificationJob.status == "queued", and_(VerificationJob.status == "running", VerificationJob.lease_until <= now))).limit(100)).all()
     for job_id in ids:
         execute.delay(job_id)
+    with SessionLocal() as db:
+        evidence_ids=db.scalars(select(EvidenceRun.id).where(or_(EvidenceRun.status=='queued',and_(EvidenceRun.status=='running',EvidenceRun.lease_until<=now))).limit(100)).all()
+    for run_id in evidence_ids:
+        execute_evidence.delay(run_id)
 
 
-@celery_app.task(name="factforge.evidence", soft_time_limit=150, time_limit=180)
+@celery_app.task(name="factforge.evidence", soft_time_limit=150, time_limit=180, acks_late=True, reject_on_worker_lost=True)
 def execute_evidence(run_id):
-    from app.db.models import EvidenceRun, SourceDocument
+    import os
+    from app.db.models import SourceDocument
     from app.services.evidence_pipeline import pipeline
+    from app.services.evidence_vectors import store_vectors
+    from app.services.claim_similarity import encoder
+    now=datetime.now(timezone.utc)
     with SessionLocal.begin() as db:
         run=db.execute(select(EvidenceRun).where(EvidenceRun.id==run_id).with_for_update()).scalar_one_or_none()
-        if not run or run.status!="queued":
+        if not run or run.status not in ("queued","running"):
             return
+        if run.status=="running" and run.lease_until and run.lease_until.replace(tzinfo=timezone.utc)>now:
+            return
+        if run.attempts>=MAX_ATTEMPTS:
+            run.status="failed"
+            return
+        run.attempts+=1
+        attempt=run.attempts
         doc=db.get(SourceDocument,run.document_id)
         claim=next((c["text"] for c in json.loads(doc.claims_json) if c["id"]==run.claim_id),None)
         run.status="running"
+        run.lease_until=now+timedelta(minutes=5)
     try:
-        result=pipeline(claim)
-        status="succeeded" if result["search_status"] in ("ok","partial") else "failed"
+        model=encoder() if os.getenv("CLAIM_ENCODER_PATH") else None
+        result=pipeline(claim,model=model)
+        status="succeeded" if result["search_status"] in ("ok","partial") else "queued" if result["search_status"]=="failed" and attempt<MAX_ATTEMPTS else "failed"
+        with SessionLocal.begin() as db:
+            run=db.execute(select(EvidenceRun).where(EvidenceRun.id==run_id).with_for_update()).scalar_one()
+            if run.attempts!=attempt or run.status!="running":
+                return
+            if model is not None and status=="succeeded":
+                result["vector_matches"]=store_vectors(db,run_id,result["ranked"],model,claim)
+            run.status=status
+            run.result_json=json.dumps(result)
+            run.lease_until=None
     except Exception:
-        result={"error":"Evidence retrieval failed"}
-        status="failed"
-    with SessionLocal.begin() as db:
-        db.execute(update(EvidenceRun).where(EvidenceRun.id==run_id,EvidenceRun.status=="running").values(status=status,result_json=json.dumps(result)))
+        log.exception("Evidence run failed: %s",run_id)
+        with SessionLocal.begin() as db:
+            db.execute(update(EvidenceRun).where(EvidenceRun.id==run_id,EvidenceRun.attempts==attempt,EvidenceRun.status=="running").values(status="queued" if attempt<MAX_ATTEMPTS else "failed",lease_until=None,result_json=json.dumps({"error":"Evidence retrieval failed"})))

@@ -5,6 +5,8 @@ from app.db.database import get_db
 from app.db.models import EvidenceRun,SourceDocument
 from app.workers.tasks import execute_evidence
 
+from app.services.evidence_cache import connection,admit
+
 router=APIRouter(prefix="/api/v1",tags=["evidence"])
 
 @router.post("/documents/{document_id}/claims/{claim_id}/evidence",status_code=202)
@@ -12,6 +14,13 @@ def start(document_id:str,claim_id:str,db:Session=Depends(get_db)):
     doc=db.get(SourceDocument,document_id)
     if not doc or not any(c["id"]==claim_id for c in json.loads(doc.claims_json)):
         raise HTTPException(404,"Claim not found")
+    try:
+        with connection() as cache:
+            allowed=admit(cache,"global")
+    except Exception:
+        raise HTTPException(503,"Rate limiter unavailable")
+    if not allowed:
+        raise HTTPException(429,"Evidence request limit reached")
     run=EvidenceRun(document_id=document_id,claim_id=claim_id)
     db.add(run)
     db.commit()
@@ -19,9 +28,8 @@ def start(document_id:str,claim_id:str,db:Session=Depends(get_db)):
     try:
         execute_evidence.delay(run.id)
     except Exception:
-        run.status="failed"
-        db.commit()
-        raise HTTPException(503,"Evidence queue unavailable")
+        # Durable queued record will be dispatched by the recovery scheduler.
+        pass
     return {"id":run.id,"status":run.status}
 
 @router.get("/evidence/{run_id}")

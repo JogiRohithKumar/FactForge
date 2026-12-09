@@ -1,5 +1,5 @@
 import os
-import json
+from app.services.evidence_cache import connection,cached_discovery
 from app.services.evidence_search import discover,SearxProvider,BraveProvider
 from app.services.evidence_retrieval import FactCheckProvider,retrieve,rank
 from app.services.claim_similarity import encoder
@@ -12,7 +12,9 @@ def configured_providers():
     return providers
 
 def pipeline(claim,providers=None,model=None):
-    discovery=discover(claim,configured_providers() if providers is None else providers)
+    providers=configured_providers() if providers is None else providers
+    with connection() as cache:
+        discovery=cached_discovery(cache,claim,providers,discover)
     records=retrieve(discovery["hits"])
     if model is None and os.getenv("CLAIM_ENCODER_PATH"):
         model=encoder()
