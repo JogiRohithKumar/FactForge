@@ -17,11 +17,11 @@ def scope_flags(claim,quote):
     return flags
 
 def components(claim):
-    if re.search(r'\b(if|unless|according to|said|claimed)\b|["“”]',claim,re.I):
+    if re.search(r'\b(if|unless|according to|said|claimed|either|neither|because|although|despite|not only)\b|["“”]',claim,re.I):
         return [claim]
-    parts=re.split(r";|\s+and\s+(?=(?:the\s+)?[\w-]+(?:\s+[\w-]+){0,3}?\s+(?:is|are|was|were|has|have)\b)",claim,flags=re.I)
+    parts=re.split(r";|\s+and\s+(?=(?:the\s+)?[\w-]+(?:\s+[\w-]+){0,3}?\s+(?:is|are|was|were|has|have|gained|released|became|contains|contains|orbits|increased|decreased)\b)",claim,flags=re.I)
     parts=[p.strip() for p in parts]
-    return parts if 1<len(parts)<=5 and all(len(p.split())>=4 for p in parts) else [claim]
+    return parts if 1<len(parts)<=5 and all(len(p.split())>=3 and not re.match(r"^(?:it|they|he|she|this|that|these|those)\b",p,re.I) for p in parts) else [claim]
 
 def temporal_profile(claim):
     return {"explicit_years":sorted(years(claim)),"future_year":any(int(y)>date.today().year for y in years(claim)),"requires_review":bool(years(claim) or re.search(r"\b(currently|today|latest|now)\b",claim,re.I))}

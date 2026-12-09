@@ -28,6 +28,14 @@ def pipeline(claim,providers=None,model=None):
     assessment["temporal_profile"]=temporal_profile(claim)
     parts=components(claim)
     if len(parts)>1:
-        assessment["components"]=[{"claim":part,**verify(part,ranked,engine)} for part in parts]
+        assessment["components"]=[]
+        for part in parts:
+            with connection() as cache:
+                part_discovery=cached_discovery(cache,part,providers,discover)
+            part_records=retrieve(part_discovery["hits"][:5])
+            merged={r["url"]:r for r in records}
+            merged.update({r["url"]:r for r in part_records})
+            part_ranked=rank(part,list(merged.values()),model)
+            assessment["components"].append({"claim":part,"search_status":part_discovery["status"],"search_runs":part_discovery["runs"],"records":part_records,**verify(part,part_ranked,engine)})
         assessment["component_verdict"]=combine_components([p["verdict"] for p in assessment["components"]])
     return {"search_status":discovery["status"],"search_runs":discovery["runs"],"records":records,"ranked":ranked,"assessment":assessment}
