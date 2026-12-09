@@ -46,6 +46,11 @@ def main():
                 label={"SUPPORT":"entailment","CONTRADICT":"contradiction"}[annotation["label"]]
                 abstract=docs[doc_id]["abstract"]
                 quote=" ".join(abstract[i] for i in annotation["sentences"])
+                if os.getenv("EVIDENCE_CONTEXT")=="abstract":
+                    quote=" ".join(abstract)
+                elif os.getenv("EVIDENCE_CONTEXT")=="rationale_first":
+                    selected=set(annotation["sentences"])
+                    quote=quote+" "+" ".join(sentence for i,sentence in enumerate(abstract) if i not in selected)
                 pairs.append((quote,claim["claim"],label,claim["id"]))
     if len({p[3] for p in pairs})<100:
         raise ValueError("Insufficient external labelled claims")
@@ -66,6 +71,7 @@ def main():
     report["raw_rows"]=raw_rows
     report["selective_metrics"]=selective_metrics(rows)
     report.update(dataset="SciFact dev",corpus_sha256=ch,claims_sha256=dh,unique_claims=len({p[3] for p in pairs}),rows=rows,limitations=["Gold evidence only","No neutral examples","No independent training-overlap audit","Not production calibration"])
+    report["evidence_context"]=os.getenv("EVIDENCE_CONTEXT","rationale")
     report["model_id"]=os.getenv("EVALUATION_MODEL_ID","baseline")
     with open("external-nli-report.json","w") as out:
         json.dump(report,out,indent=2)
