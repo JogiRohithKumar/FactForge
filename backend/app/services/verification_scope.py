@@ -25,3 +25,11 @@ def components(claim):
 
 def temporal_profile(claim):
     return {"explicit_years":sorted(years(claim)),"future_year":any(int(y)>date.today().year for y in years(claim)),"requires_review":bool(years(claim) or re.search(r"\b(currently|today|latest|now)\b",claim,re.I))}
+
+def numeric_profile(text):
+    return sorted(set(re.findall(r"\b\d+(?:\.\d+)?\s*(?:%|percent|million|billion|km|kg)?",text,re.I)))
+
+def proposition_profile(claim,quote):
+    return {"claim_numbers":numeric_profile(claim),"evidence_numbers":numeric_profile(quote),
+            "claim_years":sorted(years(claim)),"evidence_years":sorted(years(quote)),
+            "scope_flags":scope_flags(claim,quote)}
