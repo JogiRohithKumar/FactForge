@@ -2,22 +2,35 @@
 This is an evidence-conditioned diagnostic, not end-to-end retrieval accuracy.
 """
 import hashlib
+import io
+import tarfile
 import json
 import urllib.request
 from app.services.stance_model import configured_stance_engine
 from app.services.calibration_report import evaluate
 
-BASE="https://raw.githubusercontent.com/allenai/scifact/master/data/"
-def load(name):
-    with urllib.request.urlopen(BASE+name,timeout=60) as response:
-        raw=response.read(30_000_001)
-    if len(raw)>30_000_000:
-        raise ValueError("Dataset exceeds size limit")
-    return [json.loads(line) for line in raw.splitlines() if line.strip()],hashlib.sha256(raw).hexdigest()
+DATA_URL="https://scifact.s3-us-west-2.amazonaws.com/release/latest/data.tar.gz"
+def load_dataset():
+    with urllib.request.urlopen(DATA_URL,timeout=90) as response:
+        raw=response.read(60_000_001)
+    if len(raw)>60_000_000:
+        raise ValueError("Dataset archive exceeds size limit")
+    result={}
+    with tarfile.open(fileobj=io.BytesIO(raw),mode="r:gz") as archive:
+        for member in archive:
+            name=member.name.rsplit("/",1)[-1]
+            if name not in {"corpus.jsonl","claims_dev.jsonl"}:
+                continue
+            if not member.isfile() or member.size>100_000_000 or name in result:
+                raise ValueError("Invalid dataset member")
+            data=archive.extractfile(member).read()
+            result[name]=([json.loads(line) for line in data.splitlines() if line.strip()],hashlib.sha256(data).hexdigest())
+    return result
 
 def main():
-    corpus,ch=load("corpus.jsonl")
-    claims,dh=load("claims_dev.jsonl")
+    dataset=load_dataset()
+    corpus,ch=dataset["corpus.jsonl"]
+    claims,dh=dataset["claims_dev.jsonl"]
     docs={str(d["doc_id"]):d for d in corpus}
     pairs=[]
     for claim in claims:
