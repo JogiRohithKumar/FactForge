@@ -45,3 +45,24 @@ def recover():
         ids = db.scalars(select(VerificationJob.id).where(or_(VerificationJob.status == "queued", and_(VerificationJob.status == "running", VerificationJob.lease_until <= now))).limit(100)).all()
     for job_id in ids:
         execute.delay(job_id)
+
+
+@celery_app.task(name="factforge.evidence", soft_time_limit=150, time_limit=180)
+def execute_evidence(run_id):
+    from app.db.models import EvidenceRun, SourceDocument
+    from app.services.evidence_pipeline import pipeline
+    with SessionLocal.begin() as db:
+        run=db.execute(select(EvidenceRun).where(EvidenceRun.id==run_id).with_for_update()).scalar_one_or_none()
+        if not run or run.status!="queued":
+            return
+        doc=db.get(SourceDocument,run.document_id)
+        claim=next((c["text"] for c in json.loads(doc.claims_json) if c["id"]==run.claim_id),None)
+        run.status="running"
+    try:
+        result=pipeline(claim)
+        status="succeeded" if result["search_status"] in ("ok","partial") else "failed"
+    except Exception:
+        result={"error":"Evidence retrieval failed"}
+        status="failed"
+    with SessionLocal.begin() as db:
+        db.execute(update(EvidenceRun).where(EvidenceRun.id==run_id,EvidenceRun.status=="running").values(status=status,result_json=json.dumps(result)))

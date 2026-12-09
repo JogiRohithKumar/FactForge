@@ -1,0 +1,32 @@
+import json
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from app.db.database import get_db
+from app.db.models import EvidenceRun,SourceDocument
+from app.workers.tasks import execute_evidence
+
+router=APIRouter(prefix="/api/v1",tags=["evidence"])
+
+@router.post("/documents/{document_id}/claims/{claim_id}/evidence",status_code=202)
+def start(document_id:str,claim_id:str,db:Session=Depends(get_db)):
+    doc=db.get(SourceDocument,document_id)
+    if not doc or not any(c["id"]==claim_id for c in json.loads(doc.claims_json)):
+        raise HTTPException(404,"Claim not found")
+    run=EvidenceRun(document_id=document_id,claim_id=claim_id)
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+    try:
+        execute_evidence.delay(run.id)
+    except Exception:
+        run.status="failed"
+        db.commit()
+        raise HTTPException(503,"Evidence queue unavailable")
+    return {"id":run.id,"status":run.status}
+
+@router.get("/evidence/{run_id}")
+def read(run_id:str,db:Session=Depends(get_db)):
+    run=db.get(EvidenceRun,run_id)
+    if not run:
+        raise HTTPException(404,"Evidence run not found")
+    return {"id":run.id,"status":run.status,"result":json.loads(run.result_json) if run.result_json else None}

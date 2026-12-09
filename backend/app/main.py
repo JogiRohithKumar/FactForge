@@ -49,3 +49,6 @@ app.include_router(history.router)
 app.include_router(investigations.router)
 
 app.include_router(documents.router)
+
+from app.api.routes import evidence
+app.include_router(evidence.router)

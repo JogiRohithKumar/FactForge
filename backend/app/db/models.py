@@ -62,3 +62,13 @@ class SourceDocument(Base):
     chunks_json: Mapped[str] = mapped_column(Text)
     claims_json: Mapped[str] = mapped_column(Text)
     source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class EvidenceRun(Base):
+    __tablename__ = "evidence_runs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    document_id: Mapped[str] = mapped_column(ForeignKey("source_documents.id"), index=True)
+    claim_id: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+    result_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
