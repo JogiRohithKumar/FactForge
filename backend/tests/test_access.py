@@ -63,6 +63,13 @@ def test_resource_isolation():
             assert client.post(review_path,json=payload,headers=a).status_code==201
             assert client.get(review_path,headers=a).json()["items"][0]["rationale"]==payload["rationale"]
             assert client.get(base+paths[-1],headers=a).json()["result"]["assessment"]["verdict"]=="insufficient_evidence"
+            report_path=base+paths[-1]+"/report"
+            assert client.get(report_path,headers=b).status_code==404
+            assert client.get(report_path).status_code==401
+            report=client.get(report_path,headers=a)
+            assert report.status_code==200
+            assert report.json()["reviews"][0]["decision"]=="approve"
+            assert report.json()["run"]["result"]["assessment"]["verdict"]=="insufficient_evidence"
             assert client.get(base+f"/documents/{doc_id}/evidence",headers=a).json()["items"][0]["status"]=="succeeded"
             assert client.get(base+f"/documents/{doc_id}/evidence",headers=b).status_code==404
             with sessions() as db:

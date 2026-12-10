@@ -92,3 +92,27 @@ def add_review(run_id: str, body: ReviewInput, db: Session = Depends(get_db), ac
     db.commit()
     db.refresh(review)
     return review_data(review)
+
+
+@router.get("/evidence/{run_id}/report")
+def report(run_id: str, db: Session = Depends(get_db), account=Depends(current_account)):
+    from datetime import datetime, timezone
+    from fastapi.responses import JSONResponse
+    from fastapi.encoders import jsonable_encoder
+    run = owned_run(db, run_id, account)
+    if run.status != "succeeded":
+        raise HTTPException(409, "Only completed evidence runs can be exported")
+    doc = db.get(SourceDocument, run.document_id)
+    case = owned_case(db, doc.investigation_id, account)
+    claim = next((c for c in json.loads(doc.claims_json) if c["id"] == run.claim_id), None)
+    if claim is None:
+        raise HTTPException(409, "Original claim unavailable")
+    rows = db.query(EvidenceReview).filter_by(run_id=run_id).order_by(EvidenceReview.created_at.desc(), EvidenceReview.id.desc()).limit(101).all()
+    data = {"schema_version": 1, "generated_at": datetime.now(timezone.utc),
+            "investigation": {"id": case.id, "title": case.title},
+            "document": {"id": doc.id, "kind": doc.kind, "source_url": doc.source_url, "content_hash": doc.content_hash},
+            "claim": claim, "run": {"id": run.id, "status": run.status, "created_at": run.created_at,
+                                    "result": json.loads(run.result_json) if run.result_json else None},
+            "reviews": [review_data(r) for r in rows[:100]], "reviews_truncated": len(rows) > 100,
+            "limitations": ["Candidate assessments are not verified facts.", "Model scores are not calibrated truth probabilities.", "Human review does not override automated verdicts."]}
+    return JSONResponse(jsonable_encoder(data), headers={"Cache-Control": "no-store"})
