@@ -1,11 +1,6 @@
 name: Scientific specialist evaluation
 on:
   workflow_dispatch:
-  push:
-    branches: [develop/factforge-v2]
-    paths:
-      - '.github/workflows/scientific-evaluation.yml'
-      - 'backend/scripts/evaluate_external_nli.py'
 permissions:
   contents: read
 jobs:

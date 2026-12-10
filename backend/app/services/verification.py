@@ -46,9 +46,7 @@ def verify(claim,records,engine=None,threshold=0.85,reviewed_sources=(),calibrat
         stance=max(score,key=score.get)
         if stance=="neutral" or score[stance]<threshold:
             continue
-        key=(record["url"],stance)
-        if key in best and best[key]["model_score"]>=score[stance]:
-            continue
+        key=(record["url"],stance,offset)
         best[key]=({"url":record["url"],"quote":quote,"excerpt_offset":offset,"content_hash":record["content_hash"],"quote_hash":hashlib.sha256(quote.encode()).hexdigest(),"stance":stance,"model_score":float(score[stance])})
     citations=list(best.values())
     for citation in citations:
@@ -63,6 +61,14 @@ def verify(claim,records,engine=None,threshold=0.85,reviewed_sources=(),calibrat
         c["scope_flags"].extend(c["temporal_alignment"]["flags"])
         if c["stance"]=="contradiction" and len(claim.split())>=3 and relevance(claim,c["quote"])<0.6:
             c["scope_flags"].append("weak_proposition_alignment")
+    # Prefer an eligible passage over a higher-scoring scope mismatch.
+    selected={}
+    for c in citations:
+        key=(c["url"],c["stance"])
+        priority=(not c["scope_flags"],c["model_score"])
+        if key not in selected or priority>(not selected[key]["scope_flags"],selected[key]["model_score"]):
+            selected[key]=c
+    citations=list(selected.values())
     eligible=[c for c in citations if not c["scope_flags"]]
     stances={c["stance"] for c in eligible}
     # A model's stance is a candidate assessment, not an independently established fact.
