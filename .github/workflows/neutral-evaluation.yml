@@ -1,0 +1,36 @@
+name: Neutral-inclusive benchmark evaluation
+on:
+  push:
+    branches: [develop/factforge-v2]
+    paths:
+      - backend/scripts/evaluate_neutral_nli.py
+      - .github/workflows/neutral-evaluation.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      CLAIM_ENCODER_PATH: /tmp/models/encoder
+      NLI_MODEL_PATH: /tmp/models/nli
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-dev.txt -r requirements-semantic.txt
+      - run: python scripts/download_verification_models.py /tmp/models
+      - run: python -u -m scripts.evaluate_neutral_nli
+        env:
+          HF_HUB_OFFLINE: '1'
+          TRANSFORMERS_OFFLINE: '1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neutral-nli-report
+          path: backend/neutral-nli-report.json
