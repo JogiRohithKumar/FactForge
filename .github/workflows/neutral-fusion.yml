@@ -1,0 +1,35 @@
+name: Evidence model fusion evaluation
+on:
+  push:
+    branches: [develop/factforge-v2]
+    paths: [.github/workflows/neutral-fusion.yml, backend/scripts/evaluate_neutral_fusion.py]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fusion:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: '48591340420'
+          name: comparison-1
+          path: backend/general
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: '48598335591'
+          name: scientific-neutral-0
+          path: backend/scientific
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m scripts.evaluate_neutral_fusion
+        working-directory: backend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fusion-report
+          path: backend/fusion-report.json
