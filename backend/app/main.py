@@ -57,3 +57,6 @@ app.include_router(evidence.router)
 
 from app.api.routes import auth
 app.include_router(auth.router)
+
+from app.api.routes import operations
+app.include_router(operations.router)

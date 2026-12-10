@@ -1,0 +1,33 @@
+name: Operational monitoring validation
+on:
+  push:
+    branches: [develop/factforge-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  readiness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build postgres redis migrate backend
+      - name: Validate readiness and dependency failure recovery
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8000/ready; then break; fi
+            sleep 2
+          done
+          curl -fsS http://localhost:8000/ready
+          docker compose stop redis
+          test "$(curl --max-time 10 -s -o /tmp/readiness.json -w '%{http_code}' http://localhost:8000/ready)" = 503
+          python -c 'import json; d=json.load(open("/tmp/readiness.json")); assert d["checks"]=={"database":True,"redis":False}'
+          curl -fsS http://localhost:8000/health
+          docker compose start redis
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/ready; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - if: always()
+        run: docker compose down -v
