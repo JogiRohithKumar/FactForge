@@ -29,7 +29,9 @@ class RelevanceGatedNLI:
         self.encoder=encoder
         self.minimum_similarity=minimum_similarity
 
-    def predict(self,pairs):
+    def predict(self,pairs,raw_scores=None):
+        if raw_scores is not None and len(raw_scores)!=len(pairs):
+            raise ValueError("Raw score count mismatch")
         if not pairs:
             return []
         import numpy as np
@@ -38,7 +40,8 @@ class RelevanceGatedNLI:
         admitted=[i for i,s in enumerate(similarities) if np.isfinite(s) and s>=self.minimum_similarity]
         results=[{"entailment":0.0,"contradiction":0.0,"neutral":1.0} for _ in pairs]
         if admitted:
-            scores=self.nli.raw_predict([pairs[i] for i in admitted])
+            scores=([raw_scores[i] for i in admitted] if raw_scores is not None
+                    else self.nli.raw_predict([pairs[i] for i in admitted]))
             for i,score in zip(admitted,scores):
                 results[i]=score
         return results

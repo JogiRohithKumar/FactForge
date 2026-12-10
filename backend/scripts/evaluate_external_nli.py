@@ -62,8 +62,9 @@ def main():
     for start in range(0,len(pairs),16):
         batch=pairs[start:start+16]
         inputs=[(p[0],p[1]) for p in batch]
-        scores=engine.predict(inputs)
         raw_scores=engine.nli.raw_predict(inputs)
+        scores=engine.predict(inputs,raw_scores=raw_scores)
+        print(f"Evaluated {min(start+len(batch),len(pairs))}/{len(pairs)} evidence pairs",flush=True)
         raw_rows.extend({"expected":p[2],"scores":score,"claim_id":p[3]} for p,score in zip(batch,raw_scores))
         rows.extend({"expected":p[2],"scores":score,"claim_id":p[3]} for p,score in zip(batch,scores))
     report=evaluate(rows)

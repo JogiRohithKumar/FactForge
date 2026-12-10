@@ -11,7 +11,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
@@ -41,11 +41,12 @@ jobs:
           snapshot_download(model,revision=revision,local_dir=os.environ["NLI_MODEL_PATH"],allow_patterns=["*.json","*.txt","*.model","*.safetensors"])
           snapshot_download("sentence-transformers/all-MiniLM-L6-v2",revision="c9745ed1d9f207416be6d2e6f8de32d1f16199bf",local_dir=os.environ["CLAIM_ENCODER_PATH"],allow_patterns=["*.json","*.txt","*.safetensors"])
           PY
-      - run: python -m scripts.evaluate_external_nli
+      - run: python -u -m scripts.evaluate_external_nli
         env:
           HF_HUB_OFFLINE: '1'
           TRANSFORMERS_OFFLINE: '1'
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: context-${{ strategy.job-index }}
           path: backend/external-nli-report.json
