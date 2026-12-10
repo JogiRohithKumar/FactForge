@@ -73,7 +73,7 @@ def execute_evidence(run_id):
         doc=db.get(SourceDocument,run.document_id)
         claim=next((c["text"] for c in json.loads(doc.claims_json) if c["id"]==run.claim_id),None)
         run.status="running"
-        run.lease_until=now+timedelta(minutes=5)
+        run.lease_until=now+timedelta(seconds=195)
     try:
         model=encoder() if os.getenv("CLAIM_ENCODER_PATH") else None
         result=pipeline(claim,model=model)

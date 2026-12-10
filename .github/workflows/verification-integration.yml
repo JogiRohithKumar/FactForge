@@ -27,6 +27,6 @@ jobs:
             docker compose exec -T -e LIVE_EVIDENCE_INTEGRATION=1 -e REQUIRE_LIVE_NLI=1 -e EXPECTED_CANDIDATE_VERDICT=supported -e "LIVE_TEST_CLAIM=$claim" backend python -m pytest -q -s tests/test_live_evidence_job.py
           done
       - if: always()
-        run: docker compose logs --tail=100 worker searxng
+        run: docker compose logs --tail=300 worker searxng
       - if: always()
         run: docker compose down -v
