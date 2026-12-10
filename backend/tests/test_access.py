@@ -42,7 +42,7 @@ def test_resource_isolation():
                 job=VerificationJob(investigation_id=case,idempotency_key="test",input_text="Private statement",status="succeeded")
                 db.add_all([legacy,doc,job])
                 db.flush()
-                run=EvidenceRun(document_id=doc.id,claim_id="claim")
+                run=EvidenceRun(document_id=doc.id,claim_id="claim",status="succeeded",result_json='{"assessment":{"verdict":"insufficient_evidence"}}')
                 db.add(run)
                 db.commit()
                 paths=[f"/investigations/{case}",f"/investigations/{legacy.id}",f"/documents/{doc.id}",f"/jobs/{job.id}",f"/jobs/{job.id}/events",f"/evidence/{run.id}"]
@@ -55,6 +55,16 @@ def test_resource_isolation():
             assert client.get(base+paths[2],headers=a).status_code==200
             assert client.post(base+f"/documents/{doc_id}/claims/claim/evidence",headers=b).status_code==404
             assert client.post(base+f"/investigations/{case}/documents/text",json={"text":"Private"},headers=b).status_code==404
+            review_path=base+paths[-1]+"/reviews"
+            payload={"decision":"approve","rationale":"Reviewed candidate evidence"}
+            assert client.post(review_path,json=payload,headers=b).status_code==404
+            assert client.get(review_path,headers=b).status_code==404
+            assert client.post(review_path,json=payload).status_code==401
+            assert client.post(review_path,json=payload,headers=a).status_code==201
+            assert client.get(review_path,headers=a).json()["items"][0]["rationale"]==payload["rationale"]
+            assert client.get(base+paths[-1],headers=a).json()["result"]["assessment"]["verdict"]=="insufficient_evidence"
+            assert client.get(base+f"/documents/{doc_id}/evidence",headers=a).json()["items"][0]["status"]=="succeeded"
+            assert client.get(base+f"/documents/{doc_id}/evidence",headers=b).status_code==404
             with sessions() as db:
                 session=db.get(AccountSession,token_hash(a["Authorization"].split()[1]))
                 session.expires_at=datetime.now(timezone.utc)-timedelta(seconds=1)

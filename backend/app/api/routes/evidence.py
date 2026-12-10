@@ -3,7 +3,10 @@ import json
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.db.database import get_db
-from app.db.models import EvidenceRun,SourceDocument
+from app.db.models import EvidenceRun,SourceDocument,EvidenceReview
+from app.api.routes.auth import current_account
+from pydantic import BaseModel, Field
+from typing import Literal
 from app.workers.tasks import execute_evidence
 
 from app.services.evidence_cache import connection,admit
@@ -44,3 +47,48 @@ def read(run_id:str,db: Session = Depends(get_db), account=Depends(actor)):
         raise HTTPException(404,"Evidence run not found")
     owned_case(db,doc.investigation_id,account)
     return {"id":run.id,"status":run.status,"result":json.loads(run.result_json) if run.result_json else None}
+
+
+class ReviewInput(BaseModel):
+    decision: Literal["approve", "reject", "needs_more_evidence"]
+    rationale: str = Field(min_length=1, max_length=4000)
+
+def owned_run(db, run_id, account):
+    run = db.get(EvidenceRun, run_id)
+    doc = db.get(SourceDocument, run.document_id) if run else None
+    if not doc:
+        raise HTTPException(404, "Evidence run not found")
+    owned_case(db, doc.investigation_id, account)
+    return run
+
+def review_data(review):
+    return {"id": review.id, "decision": review.decision, "rationale": review.rationale,
+            "account_id": review.account_id, "created_at": review.created_at}
+
+@router.get("/documents/{document_id}/evidence")
+def history(document_id: str, db: Session = Depends(get_db), account=Depends(actor)):
+    doc = db.get(SourceDocument, document_id)
+    if not doc:
+        raise HTTPException(404, "Document not found")
+    owned_case(db, doc.investigation_id, account)
+    runs = db.query(EvidenceRun).filter_by(document_id=document_id).order_by(EvidenceRun.created_at.desc(), EvidenceRun.id.desc()).limit(100).all()
+    return {"items": [{"id": r.id, "claim_id": r.claim_id, "status": r.status} for r in runs]}
+
+@router.get("/evidence/{run_id}/reviews")
+def reviews(run_id: str, db: Session = Depends(get_db), account=Depends(current_account)):
+    owned_run(db, run_id, account)
+    rows = db.query(EvidenceReview).filter_by(run_id=run_id).order_by(EvidenceReview.created_at.desc(), EvidenceReview.id.desc()).limit(100).all()
+    return {"items": [review_data(r) for r in rows]}
+
+@router.post("/evidence/{run_id}/reviews", status_code=201)
+def add_review(run_id: str, body: ReviewInput, db: Session = Depends(get_db), account=Depends(current_account)):
+    run = owned_run(db, run_id, account)
+    if run.status != "succeeded":
+        raise HTTPException(409, "Only completed evidence runs can be reviewed")
+    if not body.rationale.strip():
+        raise HTTPException(422, "Review rationale is required")
+    review = EvidenceReview(run_id=run.id, account_id=account.id, decision=body.decision, rationale=body.rationale.strip())
+    db.add(review)
+    db.commit()
+    db.refresh(review)
+    return review_data(review)
