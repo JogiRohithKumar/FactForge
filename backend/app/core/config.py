@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     app_name: str = "FactForge API"
     environment: str = "development"  # development | production
     log_level: str = "INFO"
+    allow_anonymous_local: bool = True  # temporary compatibility for local integrations
 
     # --- CORS ---
     cors_origins: List[str] = ["http://localhost:3000"]

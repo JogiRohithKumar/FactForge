@@ -1,3 +1,4 @@
+from app.api.access import actor, owned_case
 import hashlib
 import json
 from dataclasses import asdict
@@ -38,13 +39,13 @@ def persist(case_id, data, kind, db, source_url=None):
     return {"id":doc.id,"claim_count":len(claims)}
 
 @router.post("/investigations/{case_id}/documents/text",status_code=201)
-def ingest_text(case_id:str,body:TextInput,db:Session=Depends(get_db)):
+def ingest_text(case_id:str,body:TextInput,db: Session = Depends(get_db), account=Depends(actor)):
+    owned_case(db,case_id,account)
     return persist(case_id,body.text.encode(),"text",db)
 
 @router.post("/investigations/{case_id}/documents/url",status_code=201)
-def ingest_url(case_id:str,body:URLInput,db:Session=Depends(get_db)):
-    if not db.get(Investigation,case_id):
-        raise HTTPException(404,"Investigation not found")
+def ingest_url(case_id:str,body:URLInput,db: Session = Depends(get_db), account=Depends(actor)):
+    owned_case(db,case_id,account)
     try:
         data=extract_text_from_url(body.url).encode()
     except Exception:
@@ -52,7 +53,8 @@ def ingest_url(case_id:str,body:URLInput,db:Session=Depends(get_db)):
     return persist(case_id,data,"text",db,source_url=body.url)
 
 @router.post("/investigations/{case_id}/documents/file",status_code=201)
-def ingest_file(case_id:str,file:UploadFile=File(...),db:Session=Depends(get_db)):
+def ingest_file(case_id:str,file:UploadFile=File(...),db: Session = Depends(get_db), account=Depends(actor)):
+    owned_case(db,case_id,account)
     kind={"pdf":"pdf","docx":"docx","txt":"text"}.get((file.filename or "").rsplit(".",1)[-1].lower())
     if not kind:
         raise HTTPException(415,"Unsupported format")
@@ -62,8 +64,9 @@ def ingest_file(case_id:str,file:UploadFile=File(...),db:Session=Depends(get_db)
     return persist(case_id,data,kind,db)
 
 @router.get("/documents/{document_id}")
-def read_document(document_id:str,db:Session=Depends(get_db)):
+def read_document(document_id:str,db: Session = Depends(get_db), account=Depends(actor)):
     doc=db.get(SourceDocument,document_id)
     if not doc:
         raise HTTPException(404,"Document not found")
+    owned_case(db,doc.investigation_id,account)
     return {"id":doc.id,"kind":doc.kind,"source_url":doc.source_url,"chunks":json.loads(doc.chunks_json),"claims":json.loads(doc.claims_json)}

@@ -1,3 +1,4 @@
+from app.api.access import actor, owned_case
 import json
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -10,10 +11,11 @@ from app.services.evidence_cache import connection,admit
 router=APIRouter(prefix="/api/v1",tags=["evidence"])
 
 @router.post("/documents/{document_id}/claims/{claim_id}/evidence",status_code=202)
-def start(document_id:str,claim_id:str,db:Session=Depends(get_db)):
+def start(document_id:str,claim_id:str,db: Session = Depends(get_db), account=Depends(actor)):
     doc=db.get(SourceDocument,document_id)
     if not doc or not any(c["id"]==claim_id for c in json.loads(doc.claims_json)):
         raise HTTPException(404,"Claim not found")
+    owned_case(db,doc.investigation_id,account)
     try:
         with connection() as cache:
             allowed=admit(cache,"global")
@@ -33,8 +35,12 @@ def start(document_id:str,claim_id:str,db:Session=Depends(get_db)):
     return {"id":run.id,"status":run.status}
 
 @router.get("/evidence/{run_id}")
-def read(run_id:str,db:Session=Depends(get_db)):
+def read(run_id:str,db: Session = Depends(get_db), account=Depends(actor)):
     run=db.get(EvidenceRun,run_id)
     if not run:
         raise HTTPException(404,"Evidence run not found")
+    doc=db.get(SourceDocument,run.document_id)
+    if not doc:
+        raise HTTPException(404,"Evidence run not found")
+    owned_case(db,doc.investigation_id,account)
     return {"id":run.id,"status":run.status,"result":json.loads(run.result_json) if run.result_json else None}
