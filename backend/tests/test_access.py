@@ -54,6 +54,10 @@ def test_resource_isolation():
             assert client.get(base+"/investigations",headers=a).json()["items"][0]["id"]==case
             assert client.get(base+paths[2],headers=a).status_code==200
             assert client.post(base+f"/documents/{doc_id}/claims/claim/evidence",headers=b).status_code==404
+            for claim_id in ("claim", "missing"):
+                denied=client.post(base+f"/documents/{doc_id}/claims/{claim_id}/evidence",headers=b)
+                assert denied.status_code==404
+                assert denied.json()=={"detail":"Investigation not found"}
             assert client.post(base+f"/investigations/{case}/documents/text",json={"text":"Private"},headers=b).status_code==404
             review_path=base+paths[-1]+"/reviews"
             payload={"decision":"approve","rationale":"Reviewed candidate evidence"}

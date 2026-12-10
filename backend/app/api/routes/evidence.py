@@ -16,9 +16,11 @@ router=APIRouter(prefix="/api/v1",tags=["evidence"])
 @router.post("/documents/{document_id}/claims/{claim_id}/evidence",status_code=202)
 def start(document_id:str,claim_id:str,db: Session = Depends(get_db), account=Depends(actor)):
     doc=db.get(SourceDocument,document_id)
-    if not doc or not any(c["id"]==claim_id for c in json.loads(doc.claims_json)):
+    if not doc:
         raise HTTPException(404,"Claim not found")
     owned_case(db,doc.investigation_id,account)
+    if not any(c["id"]==claim_id for c in json.loads(doc.claims_json)):
+        raise HTTPException(404,"Claim not found")
     try:
         with connection() as cache:
             allowed=admit(cache,"global")
