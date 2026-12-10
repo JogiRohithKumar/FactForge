@@ -1,0 +1,40 @@
+name: HTTPS gateway validation
+on:
+  push:
+    branches: [develop/factforge-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      COMPOSE_FILE: compose.staging.yml:compose.tls.yml
+      FACTFORGE_MODEL_DIR: /tmp/factforge-models
+      FACTFORGE_TLS_DIR: /tmp/factforge-tls
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate disposable credentials and certificate
+        run: |
+          for key in POSTGRES_PASSWORD REDIS_PASSWORD SEARXNG_SECRET; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$key=$value" >> "$GITHUB_ENV"
+          done
+          mkdir -p "$FACTFORGE_TLS_DIR"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext subjectAltName=DNS:localhost -keyout "$FACTFORGE_TLS_DIR/key.pem" -out "$FACTFORGE_TLS_DIR/cert.pem"
+      - run: docker compose up -d --build postgres redis migrate backend frontend gateway
+      - name: Verify trusted TLS and protected API
+        run: |
+          for i in $(seq 1 60); do
+            if curl --cacert "$FACTFORGE_TLS_DIR/cert.pem" -fsS https://localhost:8443/health; then break; fi
+            sleep 2
+          done
+          curl --cacert "$FACTFORGE_TLS_DIR/cert.pem" -fsS https://localhost:8443/ >/dev/null
+          test "$(curl --cacert "$FACTFORGE_TLS_DIR/cert.pem" -s -o /dev/null -w '%{http_code}' https://localhost:8443/api/v1/investigations)" = 401
+          if curl -fsS --max-time 3 http://localhost:8080/health; then exit 1; fi
+      - if: always()
+        run: |
+          docker compose down -v
+          rm -rf "$FACTFORGE_TLS_DIR"
