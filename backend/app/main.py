@@ -14,6 +14,8 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app):
+    if settings.is_production:
+        raise RuntimeError("Public deployment blocked until resource authorization is enforced")
     init_db()
     yield
 
@@ -52,3 +54,6 @@ app.include_router(documents.router)
 
 from app.api.routes import evidence
 app.include_router(evidence.router)
+
+from app.api.routes import auth
+app.include_router(auth.router)
