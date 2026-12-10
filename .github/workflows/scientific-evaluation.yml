@@ -31,15 +31,21 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements-dev.txt -r requirements-semantic.txt
-      - run: |
+      - name: Download authorized specialist weights
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
           python - <<'PY'
           import os
           from huggingface_hub import snapshot_download, HfApi
           model=os.environ["EVALUATION_MODEL_ID"]
-          revision=HfApi().model_info(model).sha
+          token=os.environ.get("HF_TOKEN")
+          if not token:
+              raise RuntimeError("HF_TOKEN repository secret is required")
+          revision=HfApi(token=token).model_info(model).sha
           assert revision and len(revision)==40
           print("Evaluated model revision:",revision)
-          snapshot_download(model,revision=revision,local_dir=os.environ["NLI_MODEL_PATH"],allow_patterns=["*.json","*.txt","*.model","*.safetensors"])
+          snapshot_download(model,token=token,revision=revision,local_dir=os.environ["NLI_MODEL_PATH"],allow_patterns=["*.json","*.txt","*.model","*.safetensors"])
           snapshot_download("sentence-transformers/all-MiniLM-L6-v2",revision="c9745ed1d9f207416be6d2e6f8de32d1f16199bf",local_dir=os.environ["CLAIM_ENCODER_PATH"],allow_patterns=["*.json","*.txt","*.safetensors"])
           PY
       - run: python -u -m scripts.evaluate_external_nli
