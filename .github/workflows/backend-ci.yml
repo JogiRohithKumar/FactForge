@@ -70,7 +70,7 @@ jobs:
               r.raise_for_status()
               case=r.json()["id"]
               assert c.get("/api/v1/investigations/"+case).status_code==404
-              Path("/tmp/persistence-check").write_text(token+"\\n"+case)
+              Path("/tmp/persistence-check").write_text(token+"\n"+case)
           PY
           docker compose restart postgres backend
           docker compose exec -T backend python - <<'PY'
