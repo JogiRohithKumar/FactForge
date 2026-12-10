@@ -1,7 +1,7 @@
 import json
 import logging
 import time
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -33,6 +33,14 @@ def create_case(body: CaseInput, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(case)
     return {"id": case.id, "title": case.title}
+
+@router.get("/investigations")
+def list_cases(q: str = Query("", max_length=200), limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0, le=10000), db: Session = Depends(get_db)):
+    query = select(Investigation)
+    if q.strip():
+        query = query.where(Investigation.title.icontains(q.strip(), autoescape=True))
+    cases = db.scalars(query.order_by(Investigation.created_at.desc(), Investigation.id.desc()).offset(offset).limit(limit+1)).all()
+    return {"items":[{"id":c.id,"title":c.title,"created_at":c.created_at.isoformat()} for c in cases[:limit]],"next_offset":offset+limit if len(cases)>limit else None}
 
 @router.get("/investigations/{case_id}")
 def read_case(case_id: str, db: Session = Depends(get_db)):
