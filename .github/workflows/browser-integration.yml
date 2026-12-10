@@ -1,0 +1,60 @@
+name: Browser integration
+on:
+  push:
+    branches: [develop/factforge-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  workspace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ALLOW_ANONYMOUS_LOCAL: 'false'
+      COMPOSE_FILE: docker-compose.yml:compose.verification.yml
+      FACTFORGE_MODEL_DIR: ${{ github.workspace }}/models
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install huggingface_hub
+      - run: python backend/scripts/download_verification_models.py "$FACTFORGE_MODEL_DIR"
+      - run: docker compose up -d --build postgres redis migrate searxng backend worker scheduler
+      - name: Wait for API
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8000/health; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Build and start frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npm run start > /tmp/factforge-frontend.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3000 >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Run Chromium workspace test
+        working-directory: frontend
+        run: |
+          npm install --no-save --package-lock=false @playwright/test@1.56.1
+          npx playwright install --with-deps chromium
+          npx playwright test tests/workspace.spec.cjs --workers=1 --trace retain-on-failure
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-diagnostics
+          path: frontend/test-results
+      - if: always()
+        run: |
+          cat /tmp/factforge-frontend.log || true
+          docker compose logs --tail=200 backend worker searxng
+          docker compose down -v
