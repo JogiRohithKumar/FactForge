@@ -1,4 +1,6 @@
 from app.api.access import actor, owned_case
+from app.api.routes.auth import bearer,current_account
+from fastapi.security import HTTPAuthorizationCredentials
 import json
 import logging
 import time
@@ -82,7 +84,7 @@ def read_job(job_id: str, db: Session = Depends(get_db), account=Depends(actor))
     return snapshot(job)
 
 @router.get("/jobs/{job_id}/events")
-def events(job_id: str, db: Session = Depends(get_db), account=Depends(actor)):
+def events(job_id: str, db: Session = Depends(get_db), account=Depends(actor), credentials: HTTPAuthorizationCredentials | None = Depends(bearer)):
     job=db.get(VerificationJob,job_id)
     if not job:
         raise HTTPException(404,"Job not found")
@@ -93,6 +95,12 @@ def events(job_id: str, db: Session = Depends(get_db), account=Depends(actor)):
         previous = None
         for _ in range(120):
             with SessionLocal() as session:
+                if owner_id is not None:
+                    try:
+                        if current_account(credentials,session).id!=owner_id:
+                            return
+                    except HTTPException:
+                        return
                 job = session.get(VerificationJob, job_id)
                 if not job:
                     return
