@@ -1,0 +1,44 @@
+name: Database recovery validation
+on:
+  push:
+    branches: [develop/factforge-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build postgres redis migrate backend
+      - name: Seed disposable database
+        run: docker compose exec -T backend python -m scripts.seed_recovery_check
+      - name: Backup and restore into separate database
+        run: |
+          umask 077
+          docker compose exec -T postgres pg_dump -U factforge -Fc factforge > /tmp/factforge-recovery.dump
+          test -s /tmp/factforge-recovery.dump
+          docker compose exec -T postgres createdb -U factforge -T template0 factforge_recovery
+          docker compose exec -T postgres pg_restore -U factforge --exit-on-error --single-transaction -d factforge_recovery < /tmp/factforge-recovery.dump
+      - name: Verify restored data and ownership
+        run: |
+          for db in factforge factforge_recovery; do
+            docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U factforge -d "$db" -At > "/tmp/$db.check" <<'SQL'
+          SELECT version_num FROM alembic_version;
+          SELECT extname FROM pg_extension WHERE extname='vector';
+          SELECT a.id,a.username,a.password_hash,i.id,i.title,d.id,d.content_hash,d.claims_json,e.id,e.status,e.result_json,r.id,r.decision,r.rationale
+          FROM accounts a JOIN investigations i ON i.owner_id=a.id
+          JOIN source_documents d ON d.investigation_id=i.id
+          JOIN evidence_runs e ON e.document_id=d.id
+          JOIN evidence_reviews r ON r.run_id=e.id AND r.account_id=a.id
+          WHERE a.username='recovery-check';
+          SQL
+            test "$(wc -l < "/tmp/$db.check")" -eq 3
+          done
+          cmp /tmp/factforge.check /tmp/factforge_recovery.check
+          echo "Restored migration, vector extension and linked account/investigation/document/evidence/review records match."
+      - if: always()
+        run: |
+          rm -f /tmp/factforge-recovery.dump /tmp/factforge.check /tmp/factforge_recovery.check
+          docker compose down -v

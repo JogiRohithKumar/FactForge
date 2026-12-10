@@ -1,0 +1,38 @@
+name: Hybrid stance evaluation
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop/factforge-v2]
+    paths:
+      - '.github/workflows/hybrid-evaluation.yml'
+      - 'backend/scripts/evaluate_hybrid.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fusion:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48518674713
+          name: scientific-0
+          path: backend/specialist
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48487511786
+          name: context-0
+          path: backend/general
+      - run: pip install -r backend/requirements-dev.txt -r backend/requirements-semantic.txt
+      - working-directory: backend
+        run: python -m scripts.evaluate_hybrid specialist/external-nli-report.json general/external-nli-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hybrid-report
+          path: backend/hybrid-report.json

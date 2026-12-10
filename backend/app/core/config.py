@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     app_name: str = "FactForge API"
     environment: str = "development"  # development | production
     log_level: str = "INFO"
+    allow_anonymous_local: bool = False  # temporary compatibility for local integrations
 
     # --- CORS ---
     cors_origins: List[str] = ["http://localhost:3000"]
@@ -28,6 +29,7 @@ class Settings(BaseSettings):
     # --- Database ---
     database_url: str = f"sqlite:///{BASE_DIR / 'factforge.db'}"
 
+    redis_url: str = "redis://localhost:6379/0"
     # --- ML model artifacts ---
     model_path: Path = BASE_DIR / "app" / "model" / "fake_news_model.pkl"
     vectorizer_path: Path = BASE_DIR / "app" / "model" / "tfidf_vectorizer.pkl"

@@ -1,0 +1,34 @@
+name: Live verification integration
+on:
+  push:
+    branches: [develop/factforge-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  ALLOW_ANONYMOUS_LOCAL: 'true'
+jobs:
+  live-verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      COMPOSE_FILE: docker-compose.yml:compose.verification.yml
+      FACTFORGE_MODEL_DIR: ${{ github.workspace }}/models
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install huggingface_hub
+      - run: python backend/scripts/download_verification_models.py "$FACTFORGE_MODEL_DIR"
+      - run: docker compose up -d --build postgres redis migrate searxng backend worker scheduler
+      - run: docker compose exec -T -u root backend pip install -r requirements-dev.txt
+      - name: Exercise live evidence and model inference
+        run: |
+          for claim in "Earth orbits the Sun" "India gained independence in 1947" "Python was first released in 1991"; do
+            docker compose exec -T -e LIVE_EVIDENCE_INTEGRATION=1 -e REQUIRE_LIVE_NLI=1 -e EXPECTED_CANDIDATE_VERDICT=supported -e "LIVE_TEST_CLAIM=$claim" backend python -m pytest -q -s tests/test_live_evidence_job.py
+          done
+      - if: always()
+        run: docker compose logs --tail=300 worker searxng
+      - if: always()
+        run: docker compose down -v

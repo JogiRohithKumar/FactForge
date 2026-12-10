@@ -1,0 +1,24 @@
+name: Baseline error diagnostics
+on:
+  push:
+    branches: [develop/factforge-v2]
+    paths: [.github/workflows/baseline-diagnostics.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  analyze:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: '48590980720'
+          name: neutral-nli-report
+      - run: python backend/scripts/analyze_stance_errors.py neutral-nli-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: baseline-errors
+          path: stance-errors.json

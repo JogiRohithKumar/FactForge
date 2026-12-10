@@ -1,0 +1,52 @@
+name: Staging gateway validation
+on:
+  push:
+    branches: [develop/factforge-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gateway:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      COMPOSE_FILE: compose.staging.yml
+      FACTFORGE_MODEL_DIR: /tmp/factforge-models
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate disposable credentials
+        run: |
+          for key in POSTGRES_PASSWORD REDIS_PASSWORD SEARXNG_SECRET; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$key=$value" >> "$GITHUB_ENV"
+          done
+      - run: docker compose up -d --build postgres redis migrate backend frontend gateway
+      - name: Verify gateway and authenticated API
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/health && curl -fsS http://localhost:8080/ >/dev/null; then break; fi
+            sleep 2
+          done
+          python - <<'PY'
+          import urllib.request, urllib.error, json
+          base="http://localhost:8080"
+          with urllib.request.urlopen(base+"/") as r:
+              assert r.headers["X-Frame-Options"]=="DENY"
+          try:
+              urllib.request.urlopen(base+"/api/v1/investigations")
+              raise AssertionError("Anonymous access permitted")
+          except urllib.error.HTTPError as e:
+              assert e.code==401,e.code
+          def post(path,data,token=None):
+              headers={"Content-Type":"application/json"}
+              if token: headers["Authorization"]="Bearer "+token
+              with urllib.request.urlopen(urllib.request.Request(base+path,data=json.dumps(data).encode(),headers=headers)) as r:
+                  return json.load(r)
+          credentials={"username":"gateway-check","password":"disposable-test-password"}
+          post("/api/v1/auth/register",credentials)
+          token=post("/api/v1/auth/login",credentials)["access_token"]
+          assert post("/api/v1/investigations",{"title":"Gateway validation"},token)["id"]
+          PY
+      - if: always()
+        run: docker compose down -v

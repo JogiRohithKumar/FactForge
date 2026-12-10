@@ -1,0 +1,47 @@
+name: Search service integration
+on:
+  push:
+    branches: [develop/factforge-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  ALLOW_ANONYMOUS_LOCAL: 'true'
+jobs:
+  search:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build postgres redis migrate searxng backend worker scheduler
+      - name: Validate internal search endpoint
+        run: |
+          docker compose exec -T backend python - <<'PY'
+          import time
+          import httpx
+          for _ in range(30):
+              try:
+                  r=httpx.get("http://searxng:8080/search",params={"q":"Earth orbits the Sun","format":"json"},timeout=15)
+                  r.raise_for_status()
+                  assert isinstance(r.json()["results"],list)
+                  break
+              except Exception:
+                  time.sleep(3)
+          else:
+              raise SystemExit("Search service did not return JSON")
+          from app.services.evidence_pipeline import configured_providers
+          from app.services.evidence_search import discover
+          result=discover("Earth orbits the Sun",configured_providers())
+          assert result["status"]=="ok",result["runs"]
+          assert result["hits"],"No live upstream results; check engine connectivity"
+          print("Live search returned",len(result["hits"]),"unique URLs")
+          PY
+      - name: Validate persistence, cache and recovery
+        run: |
+          docker compose exec -T -u root backend pip install -r requirements-dev.txt
+          docker compose exec -T -e EVIDENCE_INTEGRATION=1 backend python -m pytest -q tests/test_evidence_integration.py
+      - name: Validate broker-delivered live evidence job
+        run: docker compose exec -T -e LIVE_EVIDENCE_INTEGRATION=1 backend python -m pytest -q tests/test_live_evidence_job.py
+      - if: always()
+        run: docker compose logs --tail=100 searxng
+      - if: always()
+        run: docker compose down -v

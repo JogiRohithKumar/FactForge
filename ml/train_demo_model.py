@@ -3,10 +3,9 @@ Trains on the SYNTHETIC demo dataset (see generate_demo_data.py) without
 requiring nltk, so it can run in network-restricted environments.
 
 For real training on the actual ISOT/Kaggle dataset, use model_training.py
-instead (which uses nltk's stopword list) once you have nltk and the real
+instead (which uses the same vectorizer preprocessing) once you have nltk and the real
 fake.csv/true.csv in place — see the README for exact steps.
 """
-import string
 from pathlib import Path
 
 import joblib
@@ -19,27 +18,6 @@ from sklearn.model_selection import train_test_split
 ML_DIR = Path(__file__).resolve().parent
 DATA_DIR = ML_DIR / "data"
 MODEL_OUT_DIR = ML_DIR.parent / "backend" / "app" / "model"
-
-# Small built-in stopword list so this doesn't depend on nltk's download
-# (which needs network access this sandbox doesn't have). Swap for
-# nltk.corpus.stopwords in model_training.py for the real training run.
-STOPWORDS = {
-    "a", "an", "the", "and", "or", "but", "if", "then", "so", "of", "to",
-    "in", "on", "at", "by", "for", "with", "about", "as", "is", "are",
-    "was", "were", "be", "been", "being", "this", "that", "these", "those",
-    "it", "its", "it's", "he", "she", "they", "we", "you", "i", "his",
-    "her", "their", "our", "your", "from", "into", "over", "after",
-    "before", "than", "not", "no", "will", "would", "can", "could",
-    "should", "has", "have", "had", "do", "does", "did", "up", "out",
-}
-
-
-def clean_text(text: str) -> str:
-    text = text.lower()
-    text = "".join(c for c in text if c not in string.punctuation)
-    tokens = [w for w in text.split() if w not in STOPWORDS]
-    return " ".join(tokens)
-
 
 def main() -> None:
     fake_path = DATA_DIR / "fake.csv"
@@ -54,13 +32,13 @@ def main() -> None:
     true_df["label"] = 1
 
     df = pd.concat([fake_df, true_df], ignore_index=True)
-    df["content"] = (df["title"].fillna("") + " " + df["text"].fillna("")).apply(clean_text)
+    df["content"] = (df["title"].fillna("") + " " + df["text"].fillna(""))
 
     x_train, x_test, y_train, y_test = train_test_split(
         df["content"], df["label"], test_size=0.2, random_state=42, stratify=df["label"]
     )
 
-    vectorizer = TfidfVectorizer(max_features=5000)
+    vectorizer = TfidfVectorizer(max_features=5000, lowercase=True)
     x_train_vec = vectorizer.fit_transform(x_train)
     x_test_vec = vectorizer.transform(x_test)
 

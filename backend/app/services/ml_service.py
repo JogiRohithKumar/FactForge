@@ -73,7 +73,7 @@ def get_prediction(text: str) -> dict:
 
     prediction = model.predict(vectorized)[0]
     probabilities = model.predict_proba(vectorized)
-    confidence = float(probabilities[0][prediction] * 100)
+    confidence = float(probabilities[0][list(model.classes_).index(prediction)] * 100)
 
     return {
         "is_fake": bool(prediction == 0),

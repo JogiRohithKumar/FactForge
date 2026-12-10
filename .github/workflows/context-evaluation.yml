@@ -1,0 +1,52 @@
+name: Contextual evidence evaluation
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop/factforge-v2]
+    paths:
+      - '.github/workflows/context-evaluation.yml'
+      - 'backend/scripts/evaluate_external_nli.py'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        context: [abstract, rationale_first]
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      CLAIM_ENCODER_PATH: /tmp/encoder
+      NLI_MODEL_PATH: /tmp/nli
+      EVALUATION_MODEL_ID: MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli
+      EVIDENCE_CONTEXT: ${{ matrix.context }}
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-dev.txt -r requirements-semantic.txt
+      - run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download, HfApi
+          model=os.environ["EVALUATION_MODEL_ID"]
+          revision="6f5cf0a2b59cabb106aca4c287eed12e357e90eb"
+          print("Evaluated model revision:",revision)
+          snapshot_download(model,revision=revision,local_dir=os.environ["NLI_MODEL_PATH"],allow_patterns=["*.json","*.txt","*.model","*.safetensors"])
+          snapshot_download("sentence-transformers/all-MiniLM-L6-v2",revision="c9745ed1d9f207416be6d2e6f8de32d1f16199bf",local_dir=os.environ["CLAIM_ENCODER_PATH"],allow_patterns=["*.json","*.txt","*.safetensors"])
+          PY
+      - run: python -u -m scripts.evaluate_external_nli
+        env:
+          HF_HUB_OFFLINE: '1'
+          TRANSFORMERS_OFFLINE: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: context-${{ strategy.job-index }}
+          path: backend/external-nli-report.json

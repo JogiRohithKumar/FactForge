@@ -1,0 +1,55 @@
+name: Verification model comparison
+on:
+  push:
+    branches: [develop/factforge-v2]
+    paths:
+      - .github/workflows/model-comparison.yml
+      - backend/scripts/analyze_stance_errors.py
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - model: cross-encoder/nli-deberta-v3-base
+            revision: 6c749ce3425cd33b46d187e45b92bbf96ee12ec7
+          - model: MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli
+            revision: 6f5cf0a2b59cabb106aca4c287eed12e357e90eb
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      CLAIM_ENCODER_PATH: /tmp/models/encoder
+      NLI_MODEL_PATH: /tmp/models/nli
+      MODEL_ID: ${{ matrix.model }}
+      MODEL_REVISION: ${{ matrix.revision }}
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-dev.txt -r requirements-semantic.txt
+      - run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          snapshot_download("sentence-transformers/all-MiniLM-L6-v2",revision="c9745ed1d9f207416be6d2e6f8de32d1f16199bf",local_dir=os.environ["CLAIM_ENCODER_PATH"],allow_patterns=["*.json","*.txt","*.safetensors"])
+          snapshot_download(os.environ["MODEL_ID"],revision=os.environ["MODEL_REVISION"],local_dir=os.environ["NLI_MODEL_PATH"],allow_patterns=["*.json","*.txt","*.model","*.safetensors"])
+          PY
+      - run: python -u -m scripts.evaluate_neutral_nli
+        env:
+          HF_HUB_OFFLINE: '1'
+          TRANSFORMERS_OFFLINE: '1'
+      - run: python -m scripts.analyze_stance_errors neutral-nli-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: comparison-${{ strategy.job-index }}
+          path: |
+            backend/neutral-nli-report.json
+            backend/stance-errors.json
