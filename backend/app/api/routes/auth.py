@@ -60,6 +60,7 @@ def login(body:Credentials,db:Session=Depends(get_db)):
     if not secrets.compare_digest(candidate,stored) or not account:
         raise HTTPException(401,"Invalid credentials")
     token=secrets.token_urlsafe(32)
+    db.execute(delete(AccountSession).where(AccountSession.account_id==account.id,AccountSession.expires_at<=datetime.now(timezone.utc)))
     db.add(AccountSession(token_hash=token_hash(token),account_id=account.id,expires_at=datetime.now(timezone.utc)+timedelta(hours=8)))
     db.commit()
     return {"access_token":token,"token_type":"bearer","expires_in":28800}
