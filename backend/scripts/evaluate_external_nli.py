@@ -32,7 +32,9 @@ def selective_metrics(rows):
     accepted=[r for r in rows if max(r["scores"],key=r["scores"].get)!="neutral" and max(r["scores"].values())>=0.85]
     correct=sum(max(r["scores"],key=r["scores"].get)==r["expected"] for r in accepted)
     contradictions=[r for r in accepted if max(r["scores"],key=r["scores"].get)=="contradiction"]
-    return {"accepted":len(accepted),"coverage":len(accepted)/max(1,len(rows)),"accepted_accuracy":correct/max(1,len(accepted)),"contradiction_precision":sum(r["expected"]=="contradiction" for r in contradictions)/max(1,len(contradictions))}
+    true_positive=sum(r["expected"]=="contradiction" for r in contradictions)
+    actual_positive=sum(r["expected"]=="contradiction" for r in rows)
+    return {"accepted_contradictions":len(contradictions),"correct_accepted_contradictions":true_positive,"contradiction_recall":true_positive/max(1,actual_positive),"accepted":len(accepted),"coverage":len(accepted)/max(1,len(rows)),"accepted_accuracy":correct/max(1,len(accepted)),"contradiction_precision":sum(r["expected"]=="contradiction" for r in contradictions)/max(1,len(contradictions))}
 
 def main():
     dataset=load_dataset()
