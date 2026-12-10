@@ -1,6 +1,7 @@
 # Local development only. Existing SQLite volume is retained but not mounted.
 x-backend-env: &backend-env
   ENVIRONMENT: development
+  ALLOW_ANONYMOUS_LOCAL: ${ALLOW_ANONYMOUS_LOCAL:-false}
   DATABASE_URL: postgresql+psycopg2://factforge:factforge_local@postgres:5432/factforge
   REDIS_URL: redis://redis:6379/0
   SEARXNG_URL: http://searxng:8080

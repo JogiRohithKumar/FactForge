@@ -13,6 +13,8 @@ def test_account_session_lifecycle():
     def override():
         with sessions() as db:
             yield db
+    from app.api.routes.auth import throttle
+    app.dependency_overrides[throttle]=lambda:None
     app.dependency_overrides[get_db]=override
     try:
         with TestClient(app) as client:
@@ -33,5 +35,6 @@ def test_account_session_lifecycle():
             assert client.post(base+"/logout",headers=headers).status_code==200
             assert client.get(base+"/me",headers=headers).status_code==401
     finally:
+        app.dependency_overrides.pop(throttle,None)
         app.dependency_overrides.pop(get_db,None)
         engine.dispose()

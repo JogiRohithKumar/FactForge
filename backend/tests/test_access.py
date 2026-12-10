@@ -17,6 +17,8 @@ def test_resource_isolation():
     def override():
         with sessions() as db:
             yield db
+    from app.api.routes.auth import throttle
+    app.dependency_overrides[throttle]=lambda:None
     app.dependency_overrides[get_db]=override
     settings=get_settings()
     previous=settings.allow_anonymous_local
@@ -60,5 +62,6 @@ def test_resource_isolation():
             assert client.get(base+paths[0],headers=a).status_code==401
     finally:
         settings.allow_anonymous_local=previous
+        app.dependency_overrides.pop(throttle,None)
         app.dependency_overrides.pop(get_db,None)
         engine.dispose()

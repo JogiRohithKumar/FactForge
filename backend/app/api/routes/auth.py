@@ -3,13 +3,14 @@ import hashlib
 import secrets
 import re
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from sqlalchemy import select, delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.db.database import get_db
+from app.services.evidence_cache import connection,admit
 from app.db.models import Account, AccountSession
 
 router=APIRouter(prefix="/api/v1/auth",tags=["authentication"])
@@ -38,7 +39,18 @@ def current_account(credentials: HTTPAuthorizationCredentials|None=Depends(beare
         raise HTTPException(401,"Invalid session")
     return account
 
-@router.post("/register",status_code=201)
+def throttle(request:Request):
+    # Use the actual peer, not an untrusted forwarded header.
+    peer=request.client.host if request.client else "unknown"
+    try:
+        with connection() as cache:
+            allowed=admit(cache,"auth:global",60) and admit(cache,"auth:peer:"+peer,10)
+    except Exception:
+        raise HTTPException(503,"Authentication rate limiter unavailable")
+    if not allowed:
+        raise HTTPException(429,"Too many authentication requests",headers={"Retry-After":"60"})
+
+@router.post("/register",status_code=201,dependencies=[Depends(throttle)])
 def register(body:Credentials,db:Session=Depends(get_db)):
     username=body.username.lower()
     if not re.fullmatch(r"[a-z0-9_.-]{3,80}",username):
@@ -52,7 +64,7 @@ def register(body:Credentials,db:Session=Depends(get_db)):
         raise HTTPException(409,"Username unavailable")
     return {"id":account.id,"username":account.username}
 
-@router.post("/login")
+@router.post("/login",dependencies=[Depends(throttle)])
 def login(body:Credentials,db:Session=Depends(get_db)):
     account=db.scalar(select(Account).where(Account.username==body.username.lower()))
     stored=account.password_hash if account else "00"*16+":"+"00"*64
@@ -60,7 +72,7 @@ def login(body:Credentials,db:Session=Depends(get_db)):
     if not secrets.compare_digest(candidate,stored) or not account:
         raise HTTPException(401,"Invalid credentials")
     token=secrets.token_urlsafe(32)
-    db.execute(delete(AccountSession).where(AccountSession.account_id==account.id,AccountSession.expires_at<=datetime.now(timezone.utc)))
+    db.execute(delete(AccountSession).where(AccountSession.expires_at<=datetime.now(timezone.utc)))
     db.add(AccountSession(token_hash=token_hash(token),account_id=account.id,expires_at=datetime.now(timezone.utc)+timedelta(hours=8)))
     db.commit()
     return {"access_token":token,"token_type":"bearer","expires_in":28800}

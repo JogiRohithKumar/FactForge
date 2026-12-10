@@ -4,6 +4,8 @@ on:
   pull_request:
 permissions:
   contents: read
+env:
+  ALLOW_ANONYMOUS_LOCAL: 'true'
 jobs:
   test:
     runs-on: ubuntu-latest

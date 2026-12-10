@@ -1,3 +1,4 @@
+from app.api.access import legacy_local
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,7 +11,7 @@ from app.services.ml_service import ModelUnavailableError, get_prediction
 from app.services.scraper import ExtractionError, UnsafeUrlError, extract_text_from_url
 
 logger = logging.getLogger(__name__)
-router = APIRouter(tags=["prediction"])
+router = APIRouter(tags=["prediction"], dependencies=[Depends(legacy_local)])
 
 
 def _preview(text: str, limit: int = 160) -> str:

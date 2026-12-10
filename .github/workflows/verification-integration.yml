@@ -5,6 +5,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  ALLOW_ANONYMOUS_LOCAL: 'true'
 jobs:
   live-verification:
     runs-on: ubuntu-latest

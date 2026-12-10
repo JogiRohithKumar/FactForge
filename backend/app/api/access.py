@@ -17,3 +17,9 @@ def owned_case(db,case_id,account):
     if not case or case.owner_id!=(account.id if account else None):
         raise HTTPException(404,"Investigation not found")
     return case
+
+
+def legacy_local():
+    settings=get_settings()
+    if settings.is_production or not settings.allow_anonymous_local:
+        raise HTTPException(410,"Legacy classifier API disabled; use investigations")
