@@ -1,0 +1,28 @@
+name: Container runtime validation
+on:
+  push:
+    branches: [develop/factforge-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build postgres redis migrate backend frontend
+      - name: Check non-root runtime and HTTP readiness
+        run: |
+          for service in backend frontend; do
+            test "$(docker compose exec -T "$service" id -u)" != 0
+          done
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8000/health && curl -fsS http://localhost:3000 >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - if: always()
+        run: |
+          docker compose logs --tail=100
+          docker compose down -v

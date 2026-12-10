@@ -22,7 +22,7 @@ jobs:
       - run: pip install huggingface_hub
       - run: python backend/scripts/download_verification_models.py "$FACTFORGE_MODEL_DIR"
       - run: docker compose up -d --build postgres redis migrate searxng backend worker scheduler
-      - run: docker compose exec -T backend pip install -r requirements-dev.txt
+      - run: docker compose exec -T -u root backend pip install -r requirements-dev.txt
       - name: Exercise live evidence and model inference
         run: |
           for claim in "Earth orbits the Sun" "India gained independence in 1947" "Python was first released in 1991"; do

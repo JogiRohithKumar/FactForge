@@ -37,7 +37,7 @@ jobs:
           PY
       - name: Validate persistence, cache and recovery
         run: |
-          docker compose exec -T backend pip install -r requirements-dev.txt
+          docker compose exec -T -u root backend pip install -r requirements-dev.txt
           docker compose exec -T -e EVIDENCE_INTEGRATION=1 backend python -m pytest -q tests/test_evidence_integration.py
       - name: Validate broker-delivered live evidence job
         run: docker compose exec -T -e LIVE_EVIDENCE_INTEGRATION=1 backend python -m pytest -q tests/test_live_evidence_job.py
